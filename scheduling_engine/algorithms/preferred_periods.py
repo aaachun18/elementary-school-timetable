@@ -10,11 +10,32 @@
   activity subject (活動性課程 -- the service decides which subjects those
   are): +1 for every such lesson there.
 
+The teacher-day constraints (S11-S13) look at each teacher's own days
+instead of one lesson at a time. They are on only when a TeacherDayRules is
+given (the service always gives one); a teacher's "periods" on a day are the
+distinct teaching time slots they teach in (a 合併節 they teach to several
+classes at once is one period):
+
+- S11 a teacher who is no 導師 (鐘點教師 too) has no gaps: -1 for every
+  teaching period of a day between their first and last period that they
+  don't teach. Non-teaching periods such as 午休 are not periods at all, so
+  第 4 節 and 第 5 節 around 午休 have no gap between them.
+- S12 a teacher who is no 鐘點教師 (導師 too) teaches at most
+  DAILY_PERIOD_LIMIT (5) periods a day: -1 for every period beyond it; and
+  spreads them evenly over the days they teach on: -1 for every period the
+  most and the fewest periods of those days differ by beyond
+  MAX_DAY_SPREAD (2) -- 6 as 3+3 or 4+2 costs nothing, 5+1 costs 2. A
+  teacher needs at least ceil(periods / 5) days: fewer days count the
+  missing ones as 0 periods (6 on one day costs 1 beyond 5 plus 4 for the
+  spread 6+0, so 5).
+- S13 a 鐘點教師 comes in on as few days as possible: -1 for every day they
+  teach on beyond the first.
+
 Runs only AFTER the search has produced a complete, legal timetable, and
 only ever replaces it by another complete, legal one: every hard constraint
 is satisfied first, then -- school-wide -- the total score is raised as far
 as the method below gets it; higher is better. Every preference weighs the
-same (one lesson, one point).
+same (one lesson, period or day: one point).
 
 Method: hill climbing with two kinds of step, applied to one scheduling unit
 (a single lesson, or a whole lesson block -- algorithms/blocks.py) that
@@ -26,8 +47,12 @@ could score more somewhere else:
   unit -- a single lesson for a single lesson, or one block for a block of
   the same size, or as many single lessons as the block is long.
 
-Every unit keeps its teacher and room; only time slots change. A step is
-taken only when it raises the total score of the lessons it moves, keeps
+Every unit keeps its teacher and room; only time slots change. Units are
+tried where they would score more themselves (S8-S10), and -- with
+TeacherDayRules -- every unit of a teacher whose days cost points anywhere
+they fit. A step is taken only when it raises the total score of the
+lessons it moves plus the teacher-day score of every teacher teaching one of
+them, keeps
 every real-time hard constraint (the same ones the search checks: H1-H6,
 H8, H9, H11-H15 and the block rules) satisfied for the whole timetable, and
 doesn't put more of a requirement's separate (non-block) lessons on one day
@@ -42,8 +67,9 @@ Pure: no database, no FastAPI (AGENTS.md section 4).
 
 import time
 from collections import defaultdict
-from collections.abc import Iterator
-from dataclasses import dataclass, replace
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, field, replace
+from itertools import chain
 
 from scheduling_engine.algorithms.blocks import (
     block_constraints,
@@ -62,6 +88,10 @@ from scheduling_engine.models.domain import LessonAssignment, joint_keys
 PREFERRED_PERIODS_PER_DAY = 2
 # S9: the teaching periods (1 = 第 1 節) 體育 should stay out of.
 AVOIDED_TEACHING_PERIODS = (1, 4, 5)
+# S12: the most periods a day a teacher who is no 鐘點教師 should teach, and
+# how far apart their fullest and emptiest teaching days may be for free.
+DAILY_PERIOD_LIMIT = 5
+MAX_DAY_SPREAD = 2
 DEFAULT_MAX_CHECKS = 20000
 DEFAULT_TIMEOUT_SECONDS = 15.0
 
@@ -79,6 +109,114 @@ class SoftPreferences:
         return self.preferred_subject_ids | self.avoided_subject_ids | self.activity_subject_ids
 
 
+@dataclass(frozen=True)
+class TeacherDayRules:
+    """Who the teacher-day constraints (S11-S13, module docstring) treat
+    how: 導師 have no S11 (gaps), 鐘點教師 have S13 (few days) instead of
+    S12 (5 a day, evenly spread). Every other teacher is a 專任 teacher who
+    is no 導師: S11 and S12."""
+
+    homeroom_teacher_ids: frozenset[int] = frozenset()
+    hourly_teacher_ids: frozenset[int] = frozenset()
+
+
+@dataclass(frozen=True)
+class TeacherDayPenalty:
+    """What one teacher's days (or every teacher's, added up) cost:
+    - gap_periods: S11, untaught teaching periods inside a day;
+    - over_daily_limit_periods: S12, periods beyond DAILY_PERIOD_LIMIT a day;
+    - uneven_day_periods: S12, how far the fullest and the emptiest teaching
+      days differ beyond MAX_DAY_SPREAD;
+    - extra_hourly_days: S13, a 鐘點教師's teaching days beyond the first."""
+
+    gap_periods: int = 0
+    over_daily_limit_periods: int = 0
+    uneven_day_periods: int = 0
+    extra_hourly_days: int = 0
+
+    @property
+    def total(self) -> int:
+        return (
+            self.gap_periods
+            + self.over_daily_limit_periods
+            + self.uneven_day_periods
+            + self.extra_hourly_days
+        )
+
+    def __add__(self, other: "TeacherDayPenalty") -> "TeacherDayPenalty":
+        return TeacherDayPenalty(
+            self.gap_periods + other.gap_periods,
+            self.over_daily_limit_periods + other.over_daily_limit_periods,
+            self.uneven_day_periods + other.uneven_day_periods,
+            self.extra_hourly_days + other.extra_hourly_days,
+        )
+
+
+def teacher_day_penalty(
+    teacher_id: int,
+    slot_ids: Iterable[int | None],
+    rules: TeacherDayRules,
+    position_of_slot: dict[int, tuple[int, int]],
+) -> TeacherDayPenalty:
+    """S11-S13 for one teacher teaching in `slot_ids`. position_of_slot:
+    teaching time slot -> (weekday, its index among that day's teaching
+    periods); slots not in it (non-teaching, or unplaced) are ignored."""
+    positions_by_day: dict[int, set[int]] = defaultdict(set)
+    for slot_id in slot_ids:
+        if slot_id is not None and slot_id in position_of_slot:
+            day, index = position_of_slot[slot_id]
+            positions_by_day[day].add(index)
+    if not positions_by_day:
+        return TeacherDayPenalty()
+    counts = [len(indexes) for indexes in positions_by_day.values()]
+
+    gaps = 0
+    if teacher_id not in rules.homeroom_teacher_ids:
+        gaps = sum(
+            max(indexes) - min(indexes) + 1 - len(indexes) for indexes in positions_by_day.values()
+        )
+    if teacher_id in rules.hourly_teacher_ids:
+        return TeacherDayPenalty(gap_periods=gaps, extra_hourly_days=len(counts) - 1)
+    # A teacher needs at least ceil(periods / limit) days; days missing from
+    # that count as days of 0 periods for the spread. Otherwise 6 periods on
+    # one day (cost 1) would beat 5+1 (cost 2) and one step at a time could
+    # never reach 4+2 (cost 0).
+    days_needed = -(-sum(counts) // DAILY_PERIOD_LIMIT)
+    spread_counts = counts + [0] * max(0, days_needed - len(counts))
+    return TeacherDayPenalty(
+        gap_periods=gaps,
+        over_daily_limit_periods=sum(max(0, count - DAILY_PERIOD_LIMIT) for count in counts),
+        uneven_day_periods=max(0, max(spread_counts) - min(spread_counts) - MAX_DAY_SPREAD),
+    )
+
+
+def teaching_slot_positions(resources: SchedulingResources) -> dict[int, tuple[int, int]]:
+    """Teaching time slot -> (weekday, its index among that day's teaching
+    periods): consecutive indexes are consecutive teaching periods."""
+    return {
+        slot_id: (day, index)
+        for day, day_slots in _teaching_slots_by_day(resources).items()
+        for index, slot_id in enumerate(day_slots)
+    }
+
+
+def teacher_day_penalties(
+    assignments: Iterable[LessonAssignment],
+    rules: TeacherDayRules,
+    resources: SchedulingResources,
+) -> TeacherDayPenalty:
+    """S11-S13 added up over every teacher of `assignments`."""
+    slots_by_teacher: dict[int, list[int | None]] = defaultdict(list)
+    for assignment in assignments:
+        if assignment.teacher_id is not None:
+            slots_by_teacher[assignment.teacher_id].append(assignment.time_slot_id)
+    positions = teaching_slot_positions(resources)
+    total = TeacherDayPenalty()
+    for teacher_id in sorted(slots_by_teacher):
+        total = total + teacher_day_penalty(teacher_id, slots_by_teacher[teacher_id], rules, positions)
+    return total
+
+
 @dataclass
 class PreferredPeriodsResult:
     """The improved timetable (same lessons, teachers and rooms; only time
@@ -87,7 +225,9 @@ class PreferredPeriodsResult:
     - preferred_in_place / preferred_lesson_count: 國語文、數學 in 第 1–2 節;
     - avoided_in_place: 體育 lessons still in 第 1、4、5 節;
     - activity_in_last_periods / last_period_count: full days' last periods
-      holding an activity subject, out of how many such periods there are."""
+      holding an activity subject, out of how many such periods there are;
+    - teacher_days: what the teachers' days still cost (S11-S13; all zero
+      without TeacherDayRules). score_before / score_after include it."""
 
     assignments: list[LessonAssignment]
     score_before: int
@@ -99,6 +239,7 @@ class PreferredPeriodsResult:
     avoided_in_place: int = 0
     activity_in_last_periods: int = 0
     last_period_count: int = 0
+    teacher_days: TeacherDayPenalty = field(default_factory=TeacherDayPenalty)
 
 
 def _teaching_slots_by_day(resources: SchedulingResources) -> dict[int, list[int]]:
@@ -208,9 +349,12 @@ class _Optimizer:
         scorer: _Scorer,
         max_checks: int,
         timeout_seconds: float,
+        teacher_day_rules: TeacherDayRules | None = None,
     ) -> None:
         self.resources = resources
         self.scorer = scorer
+        self.teacher_day_rules = teacher_day_rules
+        self.slot_positions = teaching_slot_positions(resources)
         self.max_checks = max_checks
         self.deadline = time.monotonic() + timeout_seconds
         self.checks_used = 0
@@ -224,6 +368,12 @@ class _Optimizer:
         # lesson_id -> its current assignment (the timetable being improved).
         self.placed = {assignment.lesson_id: assignment for assignment in assignments}
         self.order = [assignment.lesson_id for assignment in assignments]
+        # teacher -> every lesson they teach (fixed and combined ones too:
+        # those never move, but they fill the teacher's days).
+        self.lessons_of_teacher: dict[int, list[int]] = defaultdict(list)
+        for assignment in assignments:
+            if assignment.teacher_id is not None:
+                self.lessons_of_teacher[assignment.teacher_id].append(assignment.lesson_id)
         # (class, slot) -> the lessons there, kept in step with `placed`.
         self.at: dict[tuple[int, int | None], set[int]] = defaultdict(set)
         for assignment in assignments:
@@ -270,6 +420,28 @@ class _Optimizer:
         for (requirement_id, _), count in counts.items():
             most[requirement_id] = max(most.get(requirement_id, 0), count)
         return most
+
+    def teachers_of(self, lesson_ids: Iterable[int]) -> set[int]:
+        teacher_ids: set[int] = set()
+        for lesson_id in lesson_ids:
+            teacher_id = self.placed[lesson_id].teacher_id
+            if teacher_id is not None:
+                teacher_ids.add(teacher_id)
+        return teacher_ids
+
+    def teacher_penalty(self, teacher_id: int, placed: dict[int, LessonAssignment]) -> TeacherDayPenalty:
+        if self.teacher_day_rules is None:
+            return TeacherDayPenalty()
+        return teacher_day_penalty(
+            teacher_id,
+            (placed[lesson_id].time_slot_id for lesson_id in self.lessons_of_teacher[teacher_id]),
+            self.teacher_day_rules,
+            self.slot_positions,
+        )
+
+    def teacher_score(self, teacher_ids: set[int], placed: dict[int, LessonAssignment]) -> int:
+        """S11-S13 of these teachers (a penalty, so <= 0)."""
+        return -sum(self.teacher_penalty(teacher_id, placed).total for teacher_id in teacher_ids)
 
     def slots_of(self, unit: tuple[int, ...]) -> tuple[int, ...]:
         return tuple(self.placed[lesson_id].time_slot_id for lesson_id in unit)  # type: ignore[misc]
@@ -344,21 +516,22 @@ class _Optimizer:
 
     def try_step(self, changes: dict[int, int]) -> bool:
         """Applies the step if it raises the score of the lessons it moves
-        and keeps the timetable legal (and the spread no worse); returns
-        whether it did."""
-        before = sum(
-            self.scorer.lesson_score(self.placed[lesson_id], self.placed[lesson_id].time_slot_id)
-            for lesson_id in changes
-        )
-        after = sum(
-            self.scorer.lesson_score(self.placed[lesson_id], slot_id)
-            for lesson_id, slot_id in changes.items()
-        )
-        if after <= before:
-            return False
+        plus the teacher-day score of their teachers, and keeps the
+        timetable legal (and the spread no worse); returns whether it did."""
         candidate = dict(self.placed)
         for lesson_id, slot_id in changes.items():
             candidate[lesson_id] = replace(candidate[lesson_id], time_slot_id=slot_id)
+        teacher_ids = self.teachers_of(changes) if self.teacher_day_rules is not None else set()
+        before = sum(
+            self.scorer.lesson_score(self.placed[lesson_id], self.placed[lesson_id].time_slot_id)
+            for lesson_id in changes
+        ) + self.teacher_score(teacher_ids, self.placed)
+        after = sum(
+            self.scorer.lesson_score(self.placed[lesson_id], slot_id)
+            for lesson_id, slot_id in changes.items()
+        ) + self.teacher_score(teacher_ids, candidate)
+        if after <= before:
+            return False
         spread = self._separate_lessons_per_day(candidate)
         if any(count > self.day_limit.get(requirement_id, 0) for requirement_id, count in spread.items()):
             return False
@@ -383,12 +556,30 @@ class _Optimizer:
             if targets:
                 yield unit, targets
 
+    def teacher_improvable_units(self) -> Iterator[tuple[tuple[int, ...], list[tuple[int, ...]]]]:
+        """S11-S13: every movable unit of a teacher whose days cost points,
+        with every other place of its size (in slot order) -- whether one
+        is better depends on the teacher's other lessons, so try_step()
+        decides."""
+        if self.teacher_day_rules is None:
+            return
+        costly = {
+            teacher_id
+            for teacher_id in sorted(self.lessons_of_teacher)
+            if self.teacher_penalty(teacher_id, self.placed).total > 0
+        }
+        for unit in self.units:
+            if not self.is_movable(unit) or not self.teachers_of(unit) & costly:
+                continue
+            current = self.slots_of(unit)
+            yield unit, [window for window in self.windows(len(unit)) if window != current]
+
     def run(self) -> int:
         steps = 0
         improved = True
         while improved and not self.out_of_budget():
             improved = False
-            for unit, targets in self.improvable_units():
+            for unit, targets in chain(self.improvable_units(), self.teacher_improvable_units()):
                 if self.out_of_budget():
                     break
                 for target in targets:
@@ -412,13 +603,15 @@ def optimize_preferred_periods(
     activity_subject_ids: frozenset[int] = frozenset(),
     max_checks: int = DEFAULT_MAX_CHECKS,
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    teacher_day_rules: TeacherDayRules | None = None,
 ) -> PreferredPeriodsResult:
     """`assignments`: a complete, legal timetable of `pending_lessons` (the
     lessons as handed to the search; a set time_slot_id there = fixed).
     Returns it improved for the soft constraints (see the module
     docstring), in the same order; unchanged when there is nothing to
     prefer. preferred_subject_ids: S8 (國語文、數學); avoided_subject_ids:
-    S9 (體育); activity_subject_ids: S10 (活動性課程)."""
+    S9 (體育); activity_subject_ids: S10 (活動性課程); teacher_day_rules:
+    S11-S13 (None: off)."""
     preferences = SoftPreferences(preferred_subject_ids, avoided_subject_ids, activity_subject_ids)
     preferred_slots = preferred_time_slot_ids(resources)
     last_slots = last_time_slot_ids_by_class(
@@ -426,11 +619,17 @@ def optimize_preferred_periods(
     )
     scorer = _Scorer(preferences, preferred_slots, avoided_time_slot_ids(resources), last_slots)
 
+    def teacher_days(placed: list[LessonAssignment]) -> TeacherDayPenalty:
+        if teacher_day_rules is None:
+            return TeacherDayPenalty()
+        return teacher_day_penalties(placed, teacher_day_rules, resources)
+
     def result_for(improved: list[LessonAssignment], steps: int, checks: int) -> PreferredPeriodsResult:
+        days_after = teacher_days(improved)
         return PreferredPeriodsResult(
             assignments=improved,
-            score_before=scorer.total(assignments),
-            score_after=scorer.total(improved),
+            score_before=scorer.total(assignments) - teacher_days(assignments).total,
+            score_after=scorer.total(improved) - days_after.total,
             preferred_lesson_count=sum(
                 1 for assignment in improved if assignment.subject_id in preferred_subject_ids
             ),
@@ -452,12 +651,15 @@ def optimize_preferred_periods(
             last_period_count=(
                 sum(len(slots) for slots in last_slots.values()) if activity_subject_ids else 0
             ),
+            teacher_days=days_after,
         )
 
     subject_ids = {assignment.subject_id for assignment in assignments}
-    if not preferences.all_subject_ids() & subject_ids:
+    if not preferences.all_subject_ids() & subject_ids and teacher_day_rules is None:
         return result_for(list(assignments), 0, 0)
-    optimizer = _Optimizer(assignments, pending_lessons, resources, scorer, max_checks, timeout_seconds)
+    optimizer = _Optimizer(
+        assignments, pending_lessons, resources, scorer, max_checks, timeout_seconds, teacher_day_rules
+    )
     steps = optimizer.run()
     improved = [optimizer.placed[assignment.lesson_id] for assignment in assignments]
     return result_for(improved, steps, optimizer.checks_used)

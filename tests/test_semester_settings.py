@@ -449,3 +449,41 @@ def test_run_scheduler_uses_the_records_maximum(client: TestClient) -> None:
     response = client.post(f"/api/v1/schedule-versions/{version_id}/run-scheduler")
 
     assert response.status_code == 422
+
+
+# --- S11-S13: the teachers' days after the soft pass ---
+
+
+def test_run_scheduler_gathers_an_hourly_teacher_into_one_day(client: TestClient) -> None:
+    """A 鐘點教師 teaching two classes one lesson each ends up teaching on
+    one day only (S13), and the response reports what the teachers' days
+    still cost. (Two lessons of ONE class's subject would stay on separate
+    days: the soft pass never gathers a requirement's lessons.)"""
+    record_id = _record(client)
+    grade_id = _grade(client, 1)
+    subject_id = client.post("/api/v1/subjects/", json={"name": "音樂"}).json()["id"]
+    for name in ("一甲", "一乙"):
+        class_id = create_class(client, grade_id, name)
+        client.post(
+            "/api/v1/class-subject-requirements/",
+            json={"schedule_version_id": record_id, "class_id": class_id, "subject_id": subject_id,
+                  "weekly_periods": 1},
+        )
+    monday = [_slot(client, 1, period) for period in (1, 2)]
+    tuesday = [_slot(client, 2, period) for period in (1, 2)]
+    teacher_id = create_teacher(client, "鐘點老師")
+    _put_teachers(client, record_id, [{**_entry(teacher_id), "is_hourly": True}])
+    client.post(f"{RECORDS}/{record_id}/generate-lessons")
+
+    response = client.post(f"{RECORDS}/{record_id}/run-scheduler")
+
+    assert response.status_code == 200, response.json()
+    body = response.json()
+    assert body["extra_hourly_days"] == 0
+    assert body["teacher_gap_periods"] == 0
+    assert {"over_daily_limit_periods", "uneven_day_periods"} <= body.keys()
+    placed = {
+        row["time_slot_id"]
+        for row in client.get("/api/v1/schedules/", params={"schedule_version_id": record_id}).json()
+    }
+    assert placed <= set(monday) or placed <= set(tuesday)

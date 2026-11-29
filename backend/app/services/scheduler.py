@@ -40,6 +40,7 @@ from scheduling_engine.algorithms.forward_checking import (  # noqa: E402
 )
 from scheduling_engine.algorithms.preferred_periods import (  # noqa: E402
     PreferredPeriodsResult,
+    TeacherDayRules,
     optimize_preferred_periods,
 )
 from scheduling_engine.algorithms.resources import (  # noqa: E402
@@ -660,6 +661,21 @@ def soft_constraint_subjects(db: Session, school_id: int) -> SoftSubjects:
     )
 
 
+def teacher_day_rules(
+    db: Session, schedule_version: ScheduleVersion, resources: SchedulingResources
+) -> TeacherDayRules:
+    """S11-S13 (engine: preferred_periods.py): the record's 導師 (no gap
+    rule) and 鐘點教師 (SemesterTeacher.is_hourly: few days instead of 5 a
+    day, evenly spread)."""
+    semester_teachers = load_semester_teachers(
+        db, schedule_version.id, school_id_of_version(db, schedule_version)
+    )
+    return TeacherDayRules(
+        homeroom_teacher_ids=frozenset(item.teacher_id for item in resources.homeroom_teachers),
+        hourly_teacher_ids=frozenset(item.teacher_id for item in semester_teachers if item.is_hourly),
+    )
+
+
 # Task 104: how long 自動排課 may search before answering TIMEOUT.
 SCHEDULER_TIMEOUT_SECONDS = 90
 
@@ -734,8 +750,8 @@ def run_scheduler(
         # Every hard constraint holds; now the soft ones, school-wide,
         # without breaking any hard constraint (engine:
         # preferred_periods.py): 國語文 / 數學 in 第 1–2 節, 體育 out of
-        # 第 1、4、5 節, and (國小) activity subjects in the last period of
-        # a full day.
+        # 第 1、4、5 節, (國小) activity subjects in the last period of
+        # a full day, and the teachers' days (S11-S13).
         soft = soft_constraint_subjects(db, school_id_of_version(db, schedule_version))
         preferred_periods = optimize_preferred_periods(
             result.state.assignments,
@@ -744,6 +760,7 @@ def run_scheduler(
             soft.preferred,
             avoided_subject_ids=soft.avoided,
             activity_subject_ids=soft.activity,
+            teacher_day_rules=teacher_day_rules(db, schedule_version, resources),
         )
         result.state.assignments = preferred_periods.assignments
         # Task 81: never write a schedule that moved a fixed Lesson. Cannot

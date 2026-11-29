@@ -26,6 +26,11 @@ export interface RunSchedulerSuccessResponse {
   // how many there are.
   preferred_period_score: number;
   preferred_period_lesson_count: number;
+  // S11-S13: what the teachers' days still cost after the soft pass.
+  teacher_gap_periods: number;
+  over_daily_limit_periods: number;
+  uneven_day_periods: number;
+  extra_hourly_days: number;
   // Task 104: the search's statistics. seed: the same data with the same
   // seed gives the same timetable (every run picks a new one).
   node_count: number;
