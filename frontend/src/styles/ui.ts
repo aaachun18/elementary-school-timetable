@@ -334,6 +334,9 @@ export const LOCK_BADGE =
 // that class).
 export const HOMEROOM_TAG =
   "inline-flex items-center rounded-full bg-teal-50 px-2 py-0.5 text-xs font-medium text-teal-700";
+// 鐘點教師 tag beside a teacher's name (wizard step 教師設定).
+export const HOURLY_TAG =
+  "inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800";
 // Task 98: StatusBadge's tones (components/StatusBadge.tsx), light
 // background + dark text from the badge tokens. 排課紀錄: 自動排課 = info,
 // 手動排課 = manual, 尚未排課 = warning, 已發布 = success, anything else

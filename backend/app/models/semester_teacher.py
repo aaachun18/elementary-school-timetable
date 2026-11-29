@@ -1,6 +1,6 @@
 from typing import TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint, ForeignKey, UniqueConstraint
+from sqlalchemy import CheckConstraint, ForeignKey, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -42,6 +42,10 @@ class SemesterTeacher(TimestampMixin, Base):
     max_weekly_periods: Mapped[int] = mapped_column()
     # The class this teacher is 導師 of in this record (at most one), if any.
     homeroom_class_id: Mapped[int | None] = mapped_column(ForeignKey("classes.id"))
+    # 鐘點教師 in this record: their soft constraint is coming in on as few
+    # days as possible, instead of 專任 teachers' 5-periods-a-day limit and
+    # even spread over the days.
+    is_hourly: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     schedule_version: Mapped["ScheduleVersion"] = relationship()
     teacher: Mapped["Teacher"] = relationship()

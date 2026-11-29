@@ -107,6 +107,14 @@ def test_semester_teacher_zero_range_allowed(world: World) -> None:
     assert (row.min_weekly_periods, row.max_weekly_periods) == (0, 0)
 
 
+def test_semester_teacher_is_not_hourly_by_default(world: World, db_session: Session) -> None:
+    """鐘點教師 defaults to FALSE (專任), also for rows written without it."""
+    row = world.semester_teacher()
+    db_session.refresh(row)
+
+    assert row.is_hourly is False
+
+
 # --- SemesterTeacherUnavailability ---
 
 

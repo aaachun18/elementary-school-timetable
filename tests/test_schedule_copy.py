@@ -14,6 +14,7 @@ from app.models.room import Room
 from app.models.schedule import Schedule
 from app.models.schedule_version import ScheduleVersion
 from app.models.semester_grade_time_slot import SemesterGradeTimeSlot
+from app.models.semester_teacher import SemesterTeacher
 from app.models.teacher import Teacher
 from app.services import schedule_copy, version_contents
 from tests.test_schedule_check import (
@@ -354,6 +355,22 @@ def test_copy_copies_teachers_and_grade_slots(client: TestClient, db_session: Se
     assert _grade_slots_of(db_session, data["id"]) == _grade_slots_of(
         db_session, setup.source.version_id
     )
+
+
+def test_copy_keeps_hourly_teachers(client: TestClient, db_session: Session) -> None:
+    """鐘點教師 is part of the record's teacher settings, so a copy keeps it."""
+    setup = _build_copy_setup(db_session)
+    for row in db_session.scalars(
+        select(SemesterTeacher).where(SemesterTeacher.schedule_version_id == setup.source.version_id)
+    ).all():
+        row.is_hourly = True
+    db_session.commit()
+
+    data = _copy_cross(client, setup)
+
+    copied = _teachers_of(client, data["id"])
+    assert copied != []
+    assert all(item["is_hourly"] is True for item in copied)
 
 
 def test_copy_of_valid_timetable_is_valid(client: TestClient, db_session: Session) -> None:

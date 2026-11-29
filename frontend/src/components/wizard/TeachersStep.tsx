@@ -27,6 +27,7 @@ import {
   CHECKBOX,
   ERROR_TEXT,
   HOMEROOM_TAG,
+  HOURLY_TAG,
   INPUT,
   LINK_TEXT,
   LOADING_TEXT,
@@ -45,6 +46,8 @@ interface Draft {
   unavailable: number[];
   // The class this teacher is 導師 of, if any (only kept while checked).
   homeroomClassId: number | null;
+  // 鐘點教師 in this record.
+  isHourly: boolean;
 }
 
 // The form's content as one comparable string.
@@ -68,6 +71,7 @@ function initialDrafts(
           maxText: String(saved?.max_weekly_periods ?? DEFAULT_MAX_WEEKLY_PERIODS),
           unavailable: saved?.unavailable_time_slot_ids ?? [],
           homeroomClassId: saved?.homeroom_class_id ?? null,
+          isHourly: saved?.is_hourly ?? false,
         },
       ];
     }),
@@ -232,6 +236,7 @@ function TeachersForm({
         max_weekly_periods: Number(draft.maxText),
         unavailable_time_slot_ids: draft.unavailable,
         homeroom_class_id: draft.homeroomClassId,
+        is_hourly: draft.isHourly,
       };
     });
     try {
@@ -312,6 +317,7 @@ function TeachersForm({
                         {draft.homeroomClassId !== null && (
                           <span className={HOMEROOM_TAG}>{classById.get(draft.homeroomClassId)?.name ?? "—"}</span>
                         )}
+                        {draft.checked && draft.isHourly && <span className={HOURLY_TAG}>鐘點</span>}
                       </label>
                       {draft.homeroomClassId === null ? (
                         <SearchableSelect
@@ -379,6 +385,16 @@ function TeachersForm({
                         >
                           不可排時段（{draft.unavailable.length}）
                         </button>
+                        <label className="inline-flex cursor-pointer items-center gap-1">
+                          <input
+                            type="checkbox"
+                            checked={draft.isHourly}
+                            onChange={(event) => update(teacher.id, { isHourly: event.target.checked })}
+                            aria-label={`${teacherLabel(teacher)}是鐘點教師`}
+                            className={CHECKBOX}
+                          />
+                          鐘點教師
+                        </label>
                         {rangeError !== null && <p className={`${ERROR_TEXT} w-full`}>{rangeError}</p>}
                       </div>
                     )}

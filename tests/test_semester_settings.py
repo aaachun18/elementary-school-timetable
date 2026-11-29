@@ -92,11 +92,40 @@ def test_teachers_taking_part_are_saved_with_their_settings(client: TestClient) 
     assert response.json() == client.get(f"{RECORDS}/{record_id}/teachers").json()
     assert response.json() == [
         {"teacher_id": wang, "teacher_name": "王老師", "min_weekly_periods": 0,
-         "max_weekly_periods": 10, "unavailable_time_slot_ids": [], "homeroom_class_id": None},
+         "max_weekly_periods": 10, "unavailable_time_slot_ids": [], "homeroom_class_id": None,
+         "is_hourly": False},
         {"teacher_id": lin, "teacher_name": "林老師", "min_weekly_periods": 2,
          "max_weekly_periods": 18, "unavailable_time_slot_ids": sorted([slot_a, slot_b]),
-         "homeroom_class_id": None},
+         "homeroom_class_id": None, "is_hourly": False},
     ]
+
+
+def test_hourly_teacher_flag_is_saved_and_defaults_to_professional(client: TestClient) -> None:
+    """鐘點教師: set per teacher in the record; left out -> 專任 (False)."""
+    record_id = _record(client)
+    wang = create_teacher(client, "王老師")
+    lin = create_teacher(client, "林老師")
+
+    response = _put_teachers(client, record_id, [{**_entry(wang), "is_hourly": True}, _entry(lin)])
+
+    assert response.status_code == 200, response.json()
+    hourly = {item["teacher_id"]: item["is_hourly"] for item in client.get(f"{RECORDS}/{record_id}/teachers").json()}
+    assert hourly == {wang: True, lin: False}
+
+    # Saving again without the flag makes the teacher 專任 again.
+    _put_teachers(client, record_id, [_entry(wang), _entry(lin)])
+    hourly = {item["teacher_id"]: item["is_hourly"] for item in client.get(f"{RECORDS}/{record_id}/teachers").json()}
+    assert hourly == {wang: False, lin: False}
+
+
+def test_hourly_flag_is_per_record(client: TestClient) -> None:
+    first, second = _record(client, 115), _record(client, 116)
+    wang = create_teacher(client, "王老師")
+    _put_teachers(client, first, [{**_entry(wang), "is_hourly": True}])
+    _put_teachers(client, second, [_entry(wang)])
+
+    assert client.get(f"{RECORDS}/{first}/teachers").json()[0]["is_hourly"] is True
+    assert client.get(f"{RECORDS}/{second}/teachers").json()[0]["is_hourly"] is False
 
 
 def test_replacing_drops_teachers_left_out(client: TestClient) -> None:

@@ -23,6 +23,8 @@ class SemesterTeacherEntry(BaseModel):
     unavailable_time_slot_ids: list[int] = Field(default_factory=list)
     # The class this teacher is 導師 of in the record, if any.
     homeroom_class_id: int | None = None
+    # 鐘點教師 (hourly teacher) in this record.
+    is_hourly: bool = False
 
     @field_validator("min_weekly_periods")
     @classmethod
@@ -70,6 +72,7 @@ class SemesterTeacherRead(BaseModel):
     max_weekly_periods: int
     unavailable_time_slot_ids: list[int]
     homeroom_class_id: int | None
+    is_hourly: bool
 
 
 class GradeTimeSlotsUpdate(BaseModel):

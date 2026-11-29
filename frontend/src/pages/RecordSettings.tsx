@@ -47,6 +47,7 @@ import {
   LINK_TEXT,
   LOADING_TEXT,
   META_TAG,
+  HOURLY_TAG,
   MUTED_TEXT,
   PAGE,
   SECTION,
@@ -314,7 +315,10 @@ function SettingsView({ record, onChanged }: { record: ScheduleVersion; onChange
               <tbody>
                 {teacherPage.pageItems.map((teacher) => (
                   <tr key={teacher.teacher_id}>
-                    <td className={TD}>{teacherNames.label(teacher.teacher_id, teacher.teacher_name)}</td>
+                    <td className={TD}>
+                      {teacherNames.label(teacher.teacher_id, teacher.teacher_name)}
+                      {teacher.is_hourly && <span className={`${HOURLY_TAG} ml-2`}>鐘點</span>}
+                    </td>
                     <td className={TD}>{teacher.min_weekly_periods}</td>
                     <td className={TD}>{teacher.max_weekly_periods}</td>
                     <td className={TD}>

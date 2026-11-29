@@ -68,6 +68,7 @@ def _read_semester_teachers(db: Session, version_id: int) -> list[SemesterTeache
             max_weekly_periods=semester_teacher.max_weekly_periods,
             unavailable_time_slot_ids=unavailable.get(semester_teacher.id, []),
             homeroom_class_id=semester_teacher.homeroom_class_id,
+            is_hourly=semester_teacher.is_hourly,
         )
         for semester_teacher, name in rows
     ]
@@ -141,6 +142,7 @@ def replace_semester_teachers(
                 min_weekly_periods=entry.min_weekly_periods,
                 max_weekly_periods=entry.max_weekly_periods,
                 homeroom_class_id=entry.homeroom_class_id,
+                is_hourly=entry.is_hourly,
             )
             db.add(semester_teacher)
             db.flush()

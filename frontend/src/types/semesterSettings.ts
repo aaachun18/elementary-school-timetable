@@ -8,6 +8,8 @@ export interface SemesterTeacherEntry {
   unavailable_time_slot_ids: number[];
   // The class this teacher is 導師 of in the record, if any.
   homeroom_class_id: number | null;
+  // 鐘點教師 (hourly teacher) in this record.
+  is_hourly: boolean;
 }
 
 export interface SemesterTeacher extends SemesterTeacherEntry {
