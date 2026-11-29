@@ -48,21 +48,27 @@ docker compose --profile full up --build -d
 | ![公開首頁](docs/images/landing.png) | 公開首頁(`/`):未登入可看,主視覺、四張功能卡片與登入入口;已登入者自動導向後台首頁。 |
 | ![登入頁](docs/images/login.png) | 登入頁(寬度 ≥768px):左側品牌區(主色深淺漸層、淡課表格線與右上柔光、三個重點、迷你課表插圖),右側「歡迎回來」表單。 |
 | ![窄螢幕登入頁](docs/images/login-mobile.png) | 登入頁(寬度 <768px):隱藏品牌區,只顯示系統名稱、表單與「返回首頁」。 |
+| ![排課紀錄](docs/images/records.png) | 排課紀錄:每次排課或複製各留一筆,狀態為尚未排課/自動排課/手動排課/已發布,每列可寫備註、檢視課表與排課設定。 |
+| ![開始排課:教師設定](docs/images/wizard-teachers.png) | 開始排課第 2 步「教師設定」:勾選參與的老師、每週最低/最高節數,以課表格式勾選不可排時段。 |
+| ![開始排課:科目需求](docs/images/wizard-requirements.png) | 開始排課第 4 步「科目需求」:連堂樣式、固定時段、指定老師、特殊教室,並可把連堂或教室設定複製到同年級各班。 |
+| ![課表](docs/images/timetable-view.png) | 課表:依班級/教師/教室切換視角,顯示導師與非教學時段;一打開就自動檢查衝突。 |
+| ![依教室檢視](docs/images/room-view.png) | 依教室檢視:列出同一時段共用這間教室的所有班級。 |
+| ![檢查衝突結果](docs/images/conflict-check.png) | 檢查衝突:問題依類型分組並合併計次,「在課表中查看」直接定位到課表格子。 |
+| ![手動編輯課表](docs/images/timetable-edit.png) | 手動調整:選取一堂課後標出可放(淺綠)、衝突(淺紅)與可對調(淺藍)的格子。 |
+| ![換教師預覽](docs/images/reassign-teacher.png) | 換教師:以一門課為單位換人,預覽受影響的課堂數與新增的問題。 |
+| ![發布課表的確認對話框](docs/images/publish-switch.png) | 發布:每學期只有一筆已發布,發布新的一筆時說明舊的一筆會改為未發布。 |
+| ![連堂整組拖曳](docs/images/block-drag.png) | 連堂整組拖曳:同一組連堂以左緣細條相連,拖曳任一節時框出整組會落在的格子。 |
 
 ### 改版前的畫面(僅供參考)
 
-> 以下截圖拍攝於 Task 98 改版前(2026-10-12–19):當時的頁面是「排課控制台」「課表檢視」、帳號是 `ADMIN`、版本是草稿/已發布/已封存,資料帶 `[SEED]` 前綴。概念(失敗診斷、衝突清單、預覽、連堂、未排入課程)仍相同,但畫面、按鈕與狀態名稱已經不同,待重新拍攝。
+> 以下截圖拍攝於較早的版本,概念仍相同,但畫面細節已經不同,待重新拍攝:
+> `failure-diagnostics.png`、`unscheduled-lessons.png` 拍攝於 Task 98 改版前(2026-10-13–19,當時資料帶 `[SEED]` 前綴、版本為草稿/已發布/已封存);`accounts.png` 拍攝於 2026-11-10 帳號改版前,畫面上的「身分證字號」欄、編輯與刪除按鈕都已移除。
 
 | 截圖 | 說明 |
 |---|---|
 | ![失敗診斷](docs/images/failure-diagnostics.png) | 排課失敗診斷:具體列出每堂課失敗原因與建議修正的位置,而非單純回報失敗。 |
-| ![課表檢視](docs/images/timetable-view.png) | 課表:依班級/教師/教室切換視角,含非教學時段顯示。 |
-| ![檢查衝突結果](docs/images/conflict-check.png) | 檢查衝突:問題依類型分組並合併計次,「在課表中查看」以琥珀色框定位到課表格子(目前改為自動檢查)。 |
-| ![課表編輯模式的異動預覽](docs/images/timetable-edit.png) | 手動調整:拖曳課程後先預覽這次異動會新增或解決哪些問題,確認後才儲存(目前另有淺藍的「可對調」標示)。 |
-| ![換教師面板與預覽](docs/images/reassign-teacher.png) | 換教師:以一門課為單位換人,預覽受影響的課堂數與新增、解決的問題。 |
-| ![發布版本的確認對話框](docs/images/publish-switch.png) | 發布:每學期隨時只有一筆已發布(目前舊的一筆改回原本的狀態,不再有「已封存」)。 |
-| ![連堂整組拖曳](docs/images/block-drag.png) | 連堂整組拖曳:同一組連堂以左緣細條相連,拖曳任一節時框出整組會落在的格子。 |
 | ![未排入課程](docs/images/unscheduled-lessons.png) | 未排入課程:移出課表的課依班級列在課表上方,可拖曳或點選放入,連堂整組一起放入並先預覽。 |
+| ![帳號管理(舊版)](docs/images/accounts.png) | 帳號管理:角色篩選、搜尋、重設密碼與停用/啟用(現在帳號就是 Email,且不能編輯或刪除)。 |
 
 ## 架構
 
@@ -309,6 +315,15 @@ POSTGRES_DB=
 POSTGRES_USER=
 POSTGRES_PASSWORD=
 TEST_DATABASE_URL=postgresql+psycopg://<user>:<password>@localhost:5433/<test_dbname>
+
+# 寄信(選填,見「8. 建立第一個系統管理員帳號」的寄信設定)
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_USERNAME=
+SMTP_PASSWORD=
+SMTP_FROM=no-reply@timetable.local
+SMTP_USE_TLS=true
+APP_LOGIN_URL=http://localhost:5173/login
 ```
 
 各欄位用途:
@@ -321,6 +336,8 @@ TEST_DATABASE_URL=postgresql+psycopg://<user>:<password>@localhost:5433/<test_db
 | `POSTGRES_USER` | Docker 容器啟動時建立的資料庫帳號 |
 | `POSTGRES_PASSWORD` | 上述帳號的密碼 |
 | `TEST_DATABASE_URL` | pytest 專用的測試資料庫位址(同一個 PostgreSQL、不同資料庫名) |
+| `SMTP_*` | 寄送帳號通知信的 SMTP 設定(選填);`SMTP_HOST` 留空時不寄信,信件內容只寫到後端 log |
+| `APP_LOGIN_URL` | 通知信中的登入網址 |
 
 填寫範例(僅供本機開發參考,請自行替換密碼與密鑰):
 
@@ -484,23 +501,6 @@ python scripts/seed_test_data.py --run
 
 後端 image 本身沒有包含 `scripts/` 目錄;若新電腦沒有安裝 Python,也可以把 `scripts/` 掛進後端容器執行(此做法尚未實測):`docker compose --profile full run --rm -v "./scripts:/app/scripts" backend python scripts/seed_test_data.py --run`。
 
-### 重置示範資料(Task 98 之前的舊示範資料)
-
-> 以下兩個腳本寫死了 Task 98 之前那份開發資料的學期與版本 id,只適用於那份舊資料;v3(排課設定改存在每筆排課紀錄)的 migration 之後資料表結構已改變,兩個腳本都不再適用。新的示範國小用 `seed_test_data.py` 重新建立即可。
-
-[`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md) 的「換教師」步驟會改到學期共用的排課需求(指定教師),之後同學期其他版本檢查時會出現「與指定教師不符」(已知取捨,見 `docs/SYSTEM_DESIGN.md` 第 10 節)。每輪示範後,在專案根目錄的 PowerShell 執行(需要 `postgres` 容器正在執行):
-
-```powershell
-# 試跑:結尾 ROLLBACK,不會儲存;摘要會顯示會修復幾筆
-powershell -ExecutionPolicy Bypass -File scripts\reset_demo_requirements.ps1
-# 確認後真正儲存
-powershell -ExecutionPolicy Bypass -File scripts\reset_demo_requirements.ps1 -Commit
-```
-
-它透過 `docker compose exec -T postgres psql` 執行 `scripts/reset_demo_requirements.sql`(帳號與資料庫名稱取自容器自己的環境變數),只把指定教師改回封存版本 v4 排課列上的教師。學期與版本的 id 寫死在 SQL 裡,**只適用於開發資料庫中的這份示範資料,不是通用工具**。
-
-示範版本建立時,自動排課還不會替沒有指定教室類型的需求排教室,所以原本沒有教室、「依教室」檢視是空的(Task 92B 起自動排課會使用班級的導師教室,見 `docs/SYSTEM_DESIGN.md` 決策 29)。`scripts/add_demo_rooms.ps1`(格式相同,預設試跑,加 `-Commit` 才寫入)會替學期 13 的每個 `[SEED]` 班級建立一間導師教室,並把各版本中沒有教室的課都排進該班的導師教室;只需執行一次,可重複執行。
-
 ## 測試
 
 ### 執行方式
@@ -539,13 +539,13 @@ CI(`.github/workflows/ci.yml`)在每次 push 與 pull request 時執行同樣的
 
 ### 測試數量
 
-**目前總計 1727 個測試**(2026-11-13 計數):後端 1167 個、前端 560 個。2026-11-13 完整執行:後端 1167 個全數通過(引擎 224 個約 17 秒、API 943 個約 22 分鐘);前端 557 個通過、3 個失敗——`utils/homeCards.test.ts` 的 `recordsCardText` 仍預期「· 最近一筆:狀態」字尾,但首頁未發布紀錄已在 2026-11-10 簡化為只顯示筆數,測試尚未跟著更新。
+**目前總計 1732 個測試**(2026-11-29 計數):後端 1172 個、前端 560 個。2026-11-29 執行:Scheduling Engine 224 個與前端 560 個全數通過;API 測試(約 22 分鐘)該次未重新執行。
 
 | 類別 | 測試數 | 執行方式 |
 |---|---|---|
 | Scheduling Engine(純 Python 邏輯,不碰資料庫) | 224 | `pytest tests/scheduling_engine/` |
-| API / 整合測試(真實 FastAPI + PostgreSQL) | 943 | 其餘 `tests/test_*.py` |
-| 前端純函式單元測試(Vitest,55 個檔案) | 560 | `cd frontend && npm test` |
+| API / 整合測試(真實 FastAPI + PostgreSQL) | 948 | 其餘 `tests/test_*.py` |
+| 前端純函式單元測試(Vitest,56 個檔案) | 560 | `cd frontend && npm test` |
 
 前端測試只涵蓋純函式(衝突句子合併與前後比對、定位規則、候選格標示、拖放規則、未排入課程、預覽對話框、對話框鍵盤操作、失敗診斷句子、排課紀錄與精靈規則、連堂樣式與複製、共同排課、可搜尋選單、科目排序、教室容量、帳號清單排序與篩選、設計 token 與對比、閒置登出等),元件與頁面互動沒有自動化測試。
 
@@ -559,31 +559,47 @@ Scheduling Engine 那組測試不需要啟動 FastAPI 或連資料庫,很快就�
 
 ```text
 backend/
+  Dockerfile          後端 image(啟動前自動執行 alembic upgrade head)
   app/
-    routers/         FastAPI 路由(/api/v1/*)
-    services/        業務邏輯層
+    main.py           FastAPI 進入點、全域例外處理(Service 自訂例外 → 409/422)
+    config.py         讀取 .env(資料庫、JWT、SMTP 設定)
+    database.py       SQLAlchemy engine / Session
+    routers/          FastAPI 路由(/api/v1/*)
+    services/         業務邏輯層(含依學校隔離 school_scope.py、自訂例外 exceptions.py)
     models/           SQLAlchemy ORM models
     schemas/          Pydantic schemas
     core/             安全性(JWT/密碼雜湊)、依賴注入
-  alembic/            資料庫遷移腳本
+  alembic/            資料庫遷移腳本(versions/)
 scheduling_engine/    排課引擎(框架獨立)
-  constraints/        H1–H15 Hard Constraint(H10 不實作)
-  algorithms/         前向檢查(自動排課使用)/ Greedy / Backtracking / Soft Constraint 最佳化
-  models/             純 Python domain dataclass
+  models/             純 Python domain dataclass(domain.py)
+  constraints/        H1–H15 Hard Constraint(H10 不實作)與教師最低節數警告
+  algorithms/         前向檢查(自動排課使用)/ Greedy / Backtracking、連堂、導師規則、
+                      Soft Constraint 最佳化(preferred_periods.py)
+  static_feasibility.py  靜態可行性預檢
+  state.py            Greedy / Backtracking 逐步累積的排課狀態
 frontend/
+  Dockerfile、nginx.conf  前端 image(nginx 提供建置好的靜態檔)
   src/
-    pages/            頁面(公開首頁、登入、後台首頁、學校資料、開始排課精靈、排課紀錄、檢視排課設定、課表、帳號管理、學校管理)
-    components/       共用元件(Layout、登入頁品牌區、可搜尋選單、失敗診斷、確認對話框、衝突清單、課表格、換教師、預覽對話框等;
-                      wizard/ 為開始排課的各步驟與課表格式的時段勾選對話框)
+    pages/            頁面(公開首頁、登入、後台首頁、學校資料、開始排課精靈、排課紀錄、檢視排課設定、
+                      課表、帳號管理、學校管理、個人資料)
+    components/       共用元件(Layout、登入頁品牌區、可搜尋選單、失敗診斷、確認對話框、衝突清單、課表格、
+                      換教師、預覽對話框等)
+      wizard/         開始排課的 6 個步驟、固定時段與課表格式的時段勾選對話框
+      schoolData/     學校資料的各分頁與新增對話框(班級、科目需求、時段、教室、學校)
+      accounts/       新增帳號對話框
+      icons/          SVG 圖示
     api/              axios 呼叫層
+    types/            API request / response 的 TypeScript 型別
     hooks/            共用 CRUD、資料擷取、檢查衝突、移動/對調與換教師的流程
     utils/            純函式(衝突合併與比對、定位、拖放規則等;*.test.ts 為對應的單元測試)
-    constants/        錯誤訊息與違規句子的中文樣板
+    constants/        錯誤訊息與違規句子的中文樣板、系統名稱
     styles/           Tailwind 共用樣式 token(顏色 token 在 index.css 的 @theme)
     assets/           公開首頁使用的課表截圖
 tests/                後端測試(API 層 + scheduling_engine 子目錄)
-scripts/              工具腳本(示範國小灌入;reset_demo_* / add_demo_rooms 只適用 Task 98 之前的舊資料)
-docs/                 系統設計文件、截圖
+scripts/              工具腳本(示範國小灌入 seed_test_data.py)
+docs/                 系統設計文件、示範腳本、前端需求、系統分析簡報資料、截圖(images/)、Task 報告(reports/)
+.github/workflows/    CI(後端測試、遷移驗證、前端 lint / test / build)
+docker-compose.yml    PostgreSQL(預設)與後端、前端(full profile)
 ```
 
 ## 已知限制與未來規劃
@@ -613,3 +629,5 @@ docs/                 系統設計文件、截圖
 - [`docs/SYSTEM_DESIGN.md`](docs/SYSTEM_DESIGN.md) — 系統設計文件:架構決策紀錄、除錯歷程、演算法細節、ER 圖完整版。
 - [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md) — 面試示範腳本:起始條件、逐步操作與預期畫面、常見問題的簡短回答。
 - [`docs/FRONTEND_REQUIREMENTS.md`](docs/FRONTEND_REQUIREMENTS.md) — 前端需求文件:頁面範圍取捨原則、技術選型理由。
+- [`docs/SYSTEM_ANALYSIS_PRESENTATION.md`](docs/SYSTEM_ANALYSIS_PRESENTATION.md) — 系統分析簡報資料:可行性分析、SDLC、需求分析、DFD、UML 各圖、ERD 與資料字典(Mermaid)。
+- [`docs/reports/`](docs/reports/) — 個別 Task 的實作與驗證報告(例如 `TASK_103_REPORT.md`)。
