@@ -71,3 +71,10 @@ export interface LessonPatternItem {
   id: number;
   lesson_pattern: string | null;
 }
+
+// 「批次指定老師」: one requirement's new 指定老師 (PATCH /required-teachers).
+export interface RequiredTeacherItem {
+  id: number;
+  // null: 不指定.
+  required_teacher_id: number | null;
+}

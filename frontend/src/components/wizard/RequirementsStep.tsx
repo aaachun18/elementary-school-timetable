@@ -33,6 +33,7 @@ import { NO_PATTERN, lessonPatternOptions } from "../../utils/lessonPattern";
 import { buildPeriodDisplay } from "../../utils/periodDisplay";
 import ActionBar from "../ActionBar";
 import CardHeader from "../CardHeader";
+import BatchAssignTeacherDialog from "./BatchAssignTeacherDialog";
 import FixedSlotsDialog from "./FixedSlotsDialog";
 import ChoiceSelect from "../ChoiceSelect";
 import { sortBySubject } from "../../utils/subjectOrder";
@@ -42,6 +43,7 @@ import {
   copyRoomsResultText,
   planRequiredRoomCopy,
 } from "../../utils/requiredRoomCopy";
+import { BATCH_ASSIGN_LABEL, assignResultText } from "../../utils/requiredTeacherAssign";
 import type { Choice } from "../../utils/choiceSelect";
 import { skippedSubjectsNote } from "../../utils/subjectDeactivation";
 import {
@@ -279,6 +281,8 @@ function RequirementsForm({
   const [copyPatternsError, setCopyPatternsError] = useState<string | null>(null);
   // 「複製此教室設定至所有同年級班級」: the same flow for 特殊教室.
   const [isCopyingRooms, setIsCopyingRooms] = useState(false);
+  // 「批次指定老師」: one teacher, one subject, many classes (its own dialog).
+  const [isAssigning, setIsAssigning] = useState(false);
 
   const subjectName = new Map(subjects.map((subject) => [subject.id, subject.name]));
   // In the school order of subjects (utils/subjectOrder.ts).
@@ -429,6 +433,18 @@ function RequirementsForm({
               >
                 {isCopyingRooms ? "複製中…" : COPY_ROOMS_LABEL}
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCopyPatternsMessage(null);
+                  setCopyPatternsError(null);
+                  setIsAssigning(true);
+                }}
+                disabled={requirements.length === 0 || teachers.length === 0}
+                className={BUTTON_SECONDARY}
+              >
+                {BATCH_ASSIGN_LABEL}
+              </button>
             </div>
             {copyPatternsMessage !== null && (
               <p className={`${SUCCESS_TEXT} mb-3`} role="status">
@@ -504,6 +520,21 @@ function RequirementsForm({
           </>
         )}
         {confirmDialog}
+        {isAssigning && (
+          <BatchAssignTeacherDialog
+            grades={grades}
+            classes={classes}
+            subjects={subjects}
+            teachers={teachers}
+            requirements={requirements}
+            onSaved={(saved, plan) => {
+              saved.forEach(replaceRequirement);
+              setCopyPatternsMessage(assignResultText(plan));
+              setIsAssigning(false);
+            }}
+            onClose={() => setIsAssigning(false)}
+          />
+        )}
         {fixing !== null && (
           <FixedSlotsDialog
             versionId={versionId}

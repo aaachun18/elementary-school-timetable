@@ -6,6 +6,7 @@ import type {
   ClassSubjectRequirementUpdate,
   LessonPatternItem,
   RequiredRoomItem,
+  RequiredTeacherItem,
   RequirementSyncResult,
 } from "../types/classSubjectRequirement";
 
@@ -88,6 +89,19 @@ export async function updateLessonPatterns(
 ): Promise<ClassSubjectRequirement[]> {
   const response = await apiClient.patch<ClassSubjectRequirement[]>(
     "/api/v1/class-subject-requirements/lesson-patterns",
+    { items },
+  );
+  return response.data;
+}
+
+// 「批次指定老師」 -- one teacher for one subject in many classes: several
+// requirements' 指定老師 in one transaction (all saved, or none); returns
+// the saved rows.
+export async function updateRequiredTeachers(
+  items: readonly RequiredTeacherItem[],
+): Promise<ClassSubjectRequirement[]> {
+  const response = await apiClient.patch<ClassSubjectRequirement[]>(
+    "/api/v1/class-subject-requirements/required-teachers",
     { items },
   );
   return response.data;

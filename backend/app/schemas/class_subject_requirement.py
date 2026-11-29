@@ -137,3 +137,28 @@ class LessonPatternBatch(BaseModel):
     them are saved in one transaction (or none)."""
 
     items: list[LessonPatternItem] = Field(min_length=1)
+
+
+class RequiredTeacherItem(BaseModel):
+    """One requirement's new 指定老師 in a batch (None = 不指定)."""
+
+    id: int
+    required_teacher_id: int | None = None
+
+
+DUPLICATE_REQUIREMENT_MESSAGE = "同一筆科目需求不可在一次批次中出現兩次"
+
+
+class RequiredTeacherBatch(BaseModel):
+    """PATCH /class-subject-requirements/required-teachers: 「批次指定老師」
+    (one teacher, one subject, many classes) -- every item is checked like
+    a single PATCH, and all of them are saved in one transaction (or none)."""
+
+    items: list[RequiredTeacherItem] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _ids_are_unique(self) -> "RequiredTeacherBatch":
+        ids = [item.id for item in self.items]
+        if len(ids) != len(set(ids)):
+            raise ValueError(DUPLICATE_REQUIREMENT_MESSAGE)
+        return self

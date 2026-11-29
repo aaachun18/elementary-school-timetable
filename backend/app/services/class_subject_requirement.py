@@ -22,6 +22,7 @@ from app.schemas.class_subject_requirement import (
     ClassSubjectRequirementUpdate,
     LessonPatternItem,
     RequiredRoomItem,
+    RequiredTeacherItem,
     RequirementSyncResult,
     SkippedSubject,
 )
@@ -259,6 +260,42 @@ def update_required_rooms(
             _ensure_references_in_school(db, school_id, {"required_room_id": item.required_room_id})
             _raise_if_locked(db, requirement.schedule_version_id)
             requirement.required_room_id = item.required_room_id
+            updated.append(requirement)
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise_for_integrity_error(exc)
+    except Exception:
+        # Not swallowed: nothing of the batch stays staged, then re-raised.
+        db.rollback()
+        raise
+    for requirement in updated:
+        db.refresh(requirement)
+    return updated
+
+
+def update_required_teachers(
+    db: Session, items: list[RequiredTeacherItem], *, school_id: int
+) -> list[ClassSubjectRequirement] | None:
+    """「批次指定老師」 -- one teacher for one subject in many classes (e.g.
+    301-309 的自然). Several requirements' 指定老師 in ONE transaction, each
+    checked like a single PATCH of it (the teacher is the school's, the
+    record still 尚未排課): either all are saved or none. Which
+    requirements to change is the wizard's choice
+    (utils/requiredTeacherAssign.ts). None -- nothing saved -- when one of
+    them isn't the school's (the router's 404)."""
+    updated: list[ClassSubjectRequirement] = []
+    try:
+        for item in items:
+            requirement = get_in_school(db, ClassSubjectRequirement, item.id, school_id)
+            if requirement is None:
+                db.rollback()
+                return None
+            _ensure_references_in_school(
+                db, school_id, {"required_teacher_id": item.required_teacher_id}
+            )
+            _raise_if_locked(db, requirement.schedule_version_id)
+            requirement.required_teacher_id = item.required_teacher_id
             updated.append(requirement)
         db.commit()
     except IntegrityError as exc:
