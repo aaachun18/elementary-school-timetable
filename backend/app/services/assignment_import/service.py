@@ -35,6 +35,7 @@ from app.services.assignment_import.parsing import (
     parse_class_expression,
     read_rows,
 )
+from app.services.class_subject_requirement import not_participating_message
 from app.services.schedule_version import raise_if_settings_locked
 from app.services.school_scope import get_in_school, in_school
 from app.services.school_structure import (
@@ -147,7 +148,7 @@ def _check_teacher(data: RecordData, name: str, check: _RowCheck) -> None:
         check.messages.append(f"有 {len(candidates)} 位參與教師都叫「{name}」，請改在畫面上個別指定")
     elif not candidates:
         if name in data.school_teacher_names:
-            check.messages.append(f"「{name}」不是本排課紀錄的參與教師，請先到「教師設定」加入")
+            check.messages.append(not_participating_message(name))
         else:
             check.messages.append(f"找不到老師「{name}」")
     elif not candidates[0].is_active or candidates[0].has_left:

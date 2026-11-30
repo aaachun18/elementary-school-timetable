@@ -75,6 +75,29 @@ def enroll_teacher(
     assert response.status_code == 200, response.json()
 
 
+def withdraw_teacher(client: TestClient, schedule_version_id: int, teacher_id: int) -> None:
+    """Takes the teacher out of the record's teachers (教師設定), keeping
+    every other one. A requirement naming the teacher keeps it -- the way
+    a record ends up with a 指定老師 who no longer takes part, now that
+    one can't be set directly."""
+    current = client.get(f"/api/v1/schedule-versions/{schedule_version_id}/teachers").json()
+    entries = [
+        {
+            "teacher_id": item["teacher_id"],
+            "min_weekly_periods": item["min_weekly_periods"],
+            "max_weekly_periods": item["max_weekly_periods"],
+            "unavailable_time_slot_ids": item["unavailable_time_slot_ids"],
+            "homeroom_class_id": item["homeroom_class_id"],
+        }
+        for item in current
+        if item["teacher_id"] != teacher_id
+    ]
+    response = client.put(
+        f"/api/v1/schedule-versions/{schedule_version_id}/teachers", json={"teachers": entries}
+    )
+    assert response.status_code == 200, response.json()
+
+
 def create_enrolled_teacher(
     client: TestClient,
     schedule_version_id: int,

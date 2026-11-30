@@ -15,6 +15,7 @@ from app.models.lesson import Lesson
 from app.models.room import Room
 from app.models.schedule import Schedule
 from app.models.schedule_version import ScheduleVersion
+from app.models.semester_teacher import SemesterTeacher
 from app.models.subject import Subject
 from app.models.teacher import Teacher
 from app.schemas.class_subject_requirement import (
@@ -32,6 +33,7 @@ from app.services.exceptions import (
     DependentRecordsExistError,
     InvalidLessonPatternError,
     SettingsLockedError,
+    TeacherNotParticipatingError,
     raise_for_integrity_error,
 )
 from app.services.homeroom import homeroom_subject_ids, homeroom_teachers
@@ -72,11 +74,41 @@ def _raise_if_locked(db: Session, schedule_version_id: int) -> None:
     raise_if_settings_locked(schedule_version)
 
 
+NOT_PARTICIPATING_MESSAGE = "「{name}」不是本排課紀錄的參與教師，請先到「教師設定」加入"
+
+
+def not_participating_message(teacher_name: str) -> str:
+    return NOT_PARTICIPATING_MESSAGE.format(name=teacher_name)
+
+
+def _raise_if_not_participating(
+    db: Session, schedule_version_id: int, teacher_id: int | None
+) -> None:
+    """A requirement's 指定老師 must take part in its record (教師設定):
+    the scheduler only uses participating teachers. None (不指定) is
+    always fine. The teacher is already known to be of the school."""
+    if teacher_id is None:
+        return
+    participates = db.scalar(
+        select(SemesterTeacher.id).where(
+            SemesterTeacher.schedule_version_id == schedule_version_id,
+            SemesterTeacher.teacher_id == teacher_id,
+        )
+    )
+    if participates is None:
+        teacher = db.get(Teacher, teacher_id)
+        assert teacher is not None  # checked by _ensure_references_in_school
+        raise TeacherNotParticipatingError(not_participating_message(teacher.name))
+
+
 def create_class_subject_requirement(
     db: Session, requirement_data: ClassSubjectRequirementCreate, *, school_id: int
 ) -> ClassSubjectRequirement:
     _ensure_references_in_school(db, school_id, requirement_data.model_dump())
     _raise_if_locked(db, requirement_data.schedule_version_id)
+    _raise_if_not_participating(
+        db, requirement_data.schedule_version_id, requirement_data.required_teacher_id
+    )
     requirement = ClassSubjectRequirement(**requirement_data.model_dump())
     db.add(requirement)
     try:
@@ -143,6 +175,12 @@ def update_class_subject_requirement(
     requested = requirement_data.model_dump(exclude_unset=True)
     _ensure_references_in_school(db, school_id, requested)
     _raise_if_locked(db, requirement.schedule_version_id)
+    # Only a teacher being set now is checked: changing another field
+    # never fails because of the teacher already there.
+    if "required_teacher_id" in requested:
+        _raise_if_not_participating(
+            db, requirement.schedule_version_id, requested["required_teacher_id"]
+        )
 
     # Task 87: the pattern must add up to weekly_periods as they will be
     # AFTER this update -- changing either one alone can break that.
@@ -279,9 +317,9 @@ def update_required_teachers(
 ) -> list[ClassSubjectRequirement] | None:
     """「批次指定老師」 -- one teacher for one subject in many classes (e.g.
     301-309 的自然). Several requirements' 指定老師 in ONE transaction, each
-    checked like a single PATCH of it (the teacher is the school's, the
-    record still 尚未排課): either all are saved or none. Which
-    requirements to change is the wizard's choice
+    checked like a single PATCH of it (the teacher is the school's and
+    takes part in the record, the record still 尚未排課): either all are
+    saved or none. Which requirements to change is the wizard's choice
     (utils/requiredTeacherAssign.ts). None -- nothing saved -- when one of
     them isn't the school's (the router's 404)."""
     updated: list[ClassSubjectRequirement] = []
@@ -295,6 +333,9 @@ def update_required_teachers(
                 db, school_id, {"required_teacher_id": item.required_teacher_id}
             )
             _raise_if_locked(db, requirement.schedule_version_id)
+            _raise_if_not_participating(
+                db, requirement.schedule_version_id, item.required_teacher_id
+            )
             requirement.required_teacher_id = item.required_teacher_id
             updated.append(requirement)
         db.commit()

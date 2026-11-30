@@ -45,6 +45,7 @@ from app.services.exceptions import (
     InvalidImportFileError,
     InvalidLessonPatternError,
     InvalidTeacherPeriodsError,
+    TeacherNotParticipatingError,
     InvalidReferenceError,
     LessonAlreadyScheduledError,
     LessonNotInVersionError,
@@ -170,6 +171,13 @@ def handle_school_structure_violation(
 
 @app.exception_handler(InvalidImportFileError)
 def handle_invalid_import_file(request: Request, exc: InvalidImportFileError) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+
+@app.exception_handler(TeacherNotParticipatingError)
+def handle_teacher_not_participating(
+    request: Request, exc: TeacherNotParticipatingError
+) -> JSONResponse:
     return JSONResponse(status_code=422, content={"detail": str(exc)})
 
 

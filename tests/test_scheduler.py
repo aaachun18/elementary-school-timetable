@@ -7,6 +7,7 @@ from tests.api_helpers import (
     create_teacher,
     create_time_slot,
     enroll_teacher,
+    withdraw_teacher,
 )
 
 
@@ -189,8 +190,10 @@ def test_run_scheduler_required_teacher_not_participating_returns_explained_422(
     subject_id = _create_subject(client, name="Subject 3005")
 
     # Task 98 (was: qualified for a different subject): another teacher
-    # takes part in the semester, the required one doesn't.
-    teacher_id = create_teacher(client, "Teacher 3005")
+    # takes part in the semester, the required one doesn't. A teacher who
+    # doesn't take part can't be set as 指定老師 (422), so this one is set
+    # while taking part, then taken out in 教師設定.
+    teacher_id = create_enrolled_teacher(client, record_id, "Teacher 3005")
     create_enrolled_teacher(client, record_id, "Other Teacher 3005")
 
     requirement_response = client.post(
@@ -204,6 +207,7 @@ def test_run_scheduler_required_teacher_not_participating_returns_explained_422(
         },
     )
     assert requirement_response.status_code == 201
+    withdraw_teacher(client, record_id, teacher_id)
 
     _create_time_slot(client, weekday=1, period=1)
     version_id = record_id
@@ -503,9 +507,10 @@ def test_run_scheduler_static_check_and_zero_candidate_teacher_together(
     )
 
     # Requirement 2: a completely unrelated subject whose required teacher
-    # doesn't take part in the semester.
+    # doesn't take part in the semester (set while taking part, then taken
+    # out in 教師設定 -- it can't be set directly).
     unteachable_subject_id = _create_subject(client, name="Unteachable Subject 3010")
-    absent_teacher = create_teacher(client, "Absent 3010")
+    absent_teacher = create_enrolled_teacher(client, record_id, "Absent 3010")
     class_b = _create_class(client, level=30102)
     client.post(
         "/api/v1/class-subject-requirements/",
@@ -517,6 +522,7 @@ def test_run_scheduler_static_check_and_zero_candidate_teacher_together(
             "required_teacher_id": absent_teacher,
         },
     )
+    withdraw_teacher(client, record_id, absent_teacher)
 
     # Enough time slots that the overloaded teacher's problem is PURELY a
     # workload one -- 2 slots for their 2 required lessons, so

@@ -59,6 +59,13 @@ class InvalidImportFileError(Exception):
     Chinese text for the user."""
 
 
+class TeacherNotParticipatingError(Exception):
+    """A requirement's 指定老師 is not one of its record's participating
+    teachers (SemesterTeacher, the wizard's 教師設定) -> 422. The scheduler
+    only uses participating teachers, so such a requirement could never be
+    scheduled. The message is Chinese text for the user."""
+
+
 class InvalidLessonPatternError(Exception):
     """Task 87: a requirement's lesson_pattern doesn't add up to its
     weekly_periods after an update (-> 422). The message is the Chinese
