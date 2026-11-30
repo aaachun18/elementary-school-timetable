@@ -101,12 +101,16 @@ def load_version_requirements(
     """Every ClassSubjectRequirement of one record. Task 61: pulled out of
     _build_lessons_and_resources() so the read-only schedule check
     (services/schedule_check.py) loads exactly the same requirement set the
-    scheduler does."""
+    scheduler does. In id order, like every query the scheduler's input
+    comes from: without ORDER BY, PostgreSQL returns rows in physical order,
+    which changes whenever a row is updated -- and the search tries
+    lessons and time slots in input order, so the same settings and seed
+    must always give the same input (AGENTS.md 14)."""
     return list(
         db.scalars(
-            select(ClassSubjectRequirement).where(
-                ClassSubjectRequirement.schedule_version_id == schedule_version_id
-            )
+            select(ClassSubjectRequirement)
+            .where(ClassSubjectRequirement.schedule_version_id == schedule_version_id)
+            .order_by(ClassSubjectRequirement.id)
         ).all()
     )
 
@@ -146,9 +150,9 @@ def _build_lessons_and_resources(
     lessons_orm = (
         list(
             db.scalars(
-                select(Lesson).where(
-                    Lesson.class_subject_requirement_id.in_(requirement_by_id.keys())
-                )
+                select(Lesson)
+                .where(Lesson.class_subject_requirement_id.in_(requirement_by_id.keys()))
+                .order_by(Lesson.id)
             ).all()
         )
         if requirement_by_id
@@ -447,9 +451,19 @@ def build_scheduling_resources(
         if requirement.required_room_id is not None
     ]
 
-    all_rooms = list(db.scalars(select(Room).where(in_school(Room, school_id))).all())
+    all_rooms = list(
+        db.scalars(
+            select(Room)
+            .where(in_school(Room, school_id))
+            .order_by(Room.id)
+        ).all()
+    )
     all_time_slots = list(
-        db.scalars(select(TimeSlot).where(in_school(TimeSlot, school_id))).all()
+        db.scalars(
+            select(TimeSlot)
+            .where(in_school(TimeSlot, school_id))
+            .order_by(TimeSlot.id)
+        ).all()
     )
     time_slots = [
         TimeSlotInfo(
@@ -471,11 +485,17 @@ def build_scheduling_resources(
     ]
 
     all_teachers = list(
-        db.scalars(select(Teacher).where(in_school(Teacher, school_id))).all()
+        db.scalars(select(Teacher).where(in_school(Teacher, school_id)).order_by(Teacher.id)).all()
     )
-    all_classes = list(db.scalars(select(Class).where(in_school(Class, school_id))).all())
+    all_classes = list(
+        db.scalars(
+            select(Class)
+            .where(in_school(Class, school_id))
+            .order_by(Class.id)
+        ).all()
+    )
     all_subjects = list(
-        db.scalars(select(Subject).where(in_school(Subject, school_id))).all()
+        db.scalars(select(Subject).where(in_school(Subject, school_id)).order_by(Subject.id)).all()
     )
 
     # H12 needs the REAL is_active value for every entity, active or not --
