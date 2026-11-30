@@ -26,3 +26,5 @@ Thumbs.db
 
 # 大型國小原始配課表（scripts/seed_large_school.py 已轉成 scripts/large_school_assignments.csv）
 docs/國教署人力資源網配課表.xls
+# 國教署人力網匯出的課表格式範例（目前沒有程式使用）
+docs/國教署人力網課表.xls
