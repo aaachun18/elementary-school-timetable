@@ -23,3 +23,6 @@ scripts/seed_beihu.py
 
 .DS_Store
 Thumbs.db
+
+# 大型國小原始配課表（scripts/seed_large_school.py 已轉成 scripts/large_school_assignments.csv）
+docs/國教署人力資源網配課表.xls
