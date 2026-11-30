@@ -290,15 +290,21 @@ Hard Constraint violation：
 
 ## Soft Constraints
 
-目前可包含：
+已實作（`scheduling_engine/algorithms/preferred_periods.py`，排出合法課表後以爬山法最佳化，每項權重相同）：
 
-S1 Teacher Daily Balance
-S2 Minimize Teacher Gaps
-S3 Subject Distribution Across Days
-S4 Avoid Excessive Consecutive Lessons
-S5 Avoid First Period Preference Violation
-S6 Teacher Daily Maximum Preference
-S7 Class Daily Balance
+S1 Preferred Periods：國語文、數學盡量排在每天第 1–2 節
+S2 Avoided Periods：體育避開每天第 1、4、5 節（第 5 節是午休後第一節）
+S3 Activity Last Period（只限國小）：全天課的那幾天，最後一節排活動性課程
+S4 Minimize Teacher Gaps：非導師（含鐘點教師）一天之中盡量沒有空堂
+S5 Teacher Daily Maximum and Balance：非鐘點教師（含導師）每天最多 5 節，且有課的日子節數平均
+S6 Hourly Teacher Fewer Days：鐘點教師盡量減少到校天數
+
+尚未實作：
+
+S7 Subject Distribution Across Days（目前只保證最佳化不讓同一需求的非連堂課更集中，沒有計分）
+S8 Avoid Excessive Consecutive Lessons（目前由連堂樣式 lesson_pattern 以 Hard Constraint 控制）
+S9 First Period Preference
+S10 Class Daily Balance
 
 Soft Constraints 不可以讓課表變成 illegal schedule。
 

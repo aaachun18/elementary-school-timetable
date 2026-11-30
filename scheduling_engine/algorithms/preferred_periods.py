@@ -1,26 +1,26 @@
 """Soft constraints, scored together after the search:
 
-- S8 國語文、數學 in the first two teaching periods of the day (第 1–2 節):
+- S1 國語文、數學 in the first two teaching periods of the day (第 1–2 節):
   +1 for every such lesson there;
-- S9 體育 not in 第 1、4、5 節 (each day's 1st, 4th and 5th teaching
+- S2 體育 not in 第 1、4、5 節 (each day's 1st, 4th and 5th teaching
   period -- 第 5 節 is the first one after 午休): -1 for every such lesson
   there;
-- S10 (國小) the last period of a class's full days (a day it has lessons
+- S3 (國小) the last period of a class's full days (a day it has lessons
   both before and after a non-teaching break such as 午休) holds an
   activity subject (活動性課程 -- the service decides which subjects those
   are): +1 for every such lesson there.
 
-The teacher-day constraints (S11-S13) look at each teacher's own days
+The teacher-day constraints (S4-S6) look at each teacher's own days
 instead of one lesson at a time. They are on only when a TeacherDayRules is
 given (the service always gives one); a teacher's "periods" on a day are the
 distinct teaching time slots they teach in (a 合併節 they teach to several
 classes at once is one period):
 
-- S11 a teacher who is no 導師 (鐘點教師 too) has no gaps: -1 for every
+- S4 a teacher who is no 導師 (鐘點教師 too) has no gaps: -1 for every
   teaching period of a day between their first and last period that they
   don't teach. Non-teaching periods such as 午休 are not periods at all, so
   第 4 節 and 第 5 節 around 午休 have no gap between them.
-- S12 a teacher who is no 鐘點教師 (導師 too) teaches at most
+- S5 a teacher who is no 鐘點教師 (導師 too) teaches at most
   DAILY_PERIOD_LIMIT (5) periods a day: -1 for every period beyond it; and
   spreads them evenly over the days they teach on: -1 for every period the
   most and the fewest periods of those days differ by beyond
@@ -28,7 +28,7 @@ classes at once is one period):
   teacher needs at least ceil(periods / 5) days: fewer days count the
   missing ones as 0 periods (6 on one day costs 1 beyond 5 plus 4 for the
   spread 6+0, so 5).
-- S13 a 鐘點教師 comes in on as few days as possible: -1 for every day they
+- S6 a 鐘點教師 comes in on as few days as possible: -1 for every day they
   teach on beyond the first.
 
 Runs only AFTER the search has produced a complete, legal timetable, and
@@ -48,7 +48,7 @@ could score more somewhere else:
   the same size, or as many single lessons as the block is long.
 
 Every unit keeps its teacher and room; only time slots change. Units are
-tried where they would score more themselves (S8-S10), and -- with
+tried where they would score more themselves (S1-S3), and -- with
 TeacherDayRules -- every unit of a teacher whose days cost points anywhere
 they fit. A step is taken only when it raises the total score of the
 lessons it moves plus the teacher-day score of every teacher teaching one of
@@ -86,9 +86,9 @@ from scheduling_engine.models.domain import LessonAssignment, joint_keys
 
 # 第 1–2 節: how many of each day's first teaching periods are preferred.
 PREFERRED_PERIODS_PER_DAY = 2
-# S9: the teaching periods (1 = 第 1 節) 體育 should stay out of.
+# S2: the teaching periods (1 = 第 1 節) 體育 should stay out of.
 AVOIDED_TEACHING_PERIODS = (1, 4, 5)
-# S12: the most periods a day a teacher who is no 鐘點教師 should teach, and
+# S5: the most periods a day a teacher who is no 鐘點教師 should teach, and
 # how far apart their fullest and emptiest teaching days may be for free.
 DAILY_PERIOD_LIMIT = 5
 MAX_DAY_SPREAD = 2
@@ -111,10 +111,10 @@ class SoftPreferences:
 
 @dataclass(frozen=True)
 class TeacherDayRules:
-    """Who the teacher-day constraints (S11-S13, module docstring) treat
-    how: 導師 have no S11 (gaps), 鐘點教師 have S13 (few days) instead of
-    S12 (5 a day, evenly spread). Every other teacher is a 專任 teacher who
-    is no 導師: S11 and S12."""
+    """Who the teacher-day constraints (S4-S6, module docstring) treat
+    how: 導師 have no S4 (gaps), 鐘點教師 have S6 (few days) instead of
+    S5 (5 a day, evenly spread). Every other teacher is a 專任 teacher who
+    is no 導師: S4 and S5."""
 
     homeroom_teacher_ids: frozenset[int] = frozenset()
     hourly_teacher_ids: frozenset[int] = frozenset()
@@ -123,11 +123,11 @@ class TeacherDayRules:
 @dataclass(frozen=True)
 class TeacherDayPenalty:
     """What one teacher's days (or every teacher's, added up) cost:
-    - gap_periods: S11, untaught teaching periods inside a day;
-    - over_daily_limit_periods: S12, periods beyond DAILY_PERIOD_LIMIT a day;
-    - uneven_day_periods: S12, how far the fullest and the emptiest teaching
+    - gap_periods: S4, untaught teaching periods inside a day;
+    - over_daily_limit_periods: S5, periods beyond DAILY_PERIOD_LIMIT a day;
+    - uneven_day_periods: S5, how far the fullest and the emptiest teaching
       days differ beyond MAX_DAY_SPREAD;
-    - extra_hourly_days: S13, a 鐘點教師's teaching days beyond the first."""
+    - extra_hourly_days: S6, a 鐘點教師's teaching days beyond the first."""
 
     gap_periods: int = 0
     over_daily_limit_periods: int = 0
@@ -158,7 +158,7 @@ def teacher_day_penalty(
     rules: TeacherDayRules,
     position_of_slot: dict[int, tuple[int, int]],
 ) -> TeacherDayPenalty:
-    """S11-S13 for one teacher teaching in `slot_ids`. position_of_slot:
+    """S4-S6 for one teacher teaching in `slot_ids`. position_of_slot:
     teaching time slot -> (weekday, its index among that day's teaching
     periods); slots not in it (non-teaching, or unplaced) are ignored."""
     positions_by_day: dict[int, set[int]] = defaultdict(set)
@@ -205,7 +205,7 @@ def teacher_day_penalties(
     rules: TeacherDayRules,
     resources: SchedulingResources,
 ) -> TeacherDayPenalty:
-    """S11-S13 added up over every teacher of `assignments`."""
+    """S4-S6 added up over every teacher of `assignments`."""
     slots_by_teacher: dict[int, list[int | None]] = defaultdict(list)
     for assignment in assignments:
         if assignment.teacher_id is not None:
@@ -226,7 +226,7 @@ class PreferredPeriodsResult:
     - avoided_in_place: 體育 lessons still in 第 1、4、5 節;
     - activity_in_last_periods / last_period_count: full days' last periods
       holding an activity subject, out of how many such periods there are;
-    - teacher_days: what the teachers' days still cost (S11-S13; all zero
+    - teacher_days: what the teachers' days still cost (S4-S6; all zero
       without TeacherDayRules). score_before / score_after include it."""
 
     assignments: list[LessonAssignment]
@@ -268,7 +268,7 @@ def preferred_time_slot_ids(
 def avoided_time_slot_ids(
     resources: SchedulingResources, teaching_periods: tuple[int, ...] = AVOIDED_TEACHING_PERIODS
 ) -> frozenset[int]:
-    """S9: each weekday's n-th teaching periods for n in `teaching_periods`
+    """S2: each weekday's n-th teaching periods for n in `teaching_periods`
     (第 1、4、5 節), counted like 第 1–2 節 above."""
     return frozenset(
         day_slots[number - 1]
@@ -281,7 +281,7 @@ def avoided_time_slot_ids(
 def last_time_slot_ids_by_class(
     class_ids: set[int], resources: SchedulingResources
 ) -> dict[int, frozenset[int]]:
-    """S10: class -> the last teaching period of each of its full days. A
+    """S3: class -> the last teaching period of each of its full days. A
     full day is one whose teaching periods open to the class (H13) lie in
     more than one run of consecutive teaching periods -- lessons before and
     after 午休; its last period is the latest of them."""
@@ -440,7 +440,7 @@ class _Optimizer:
         )
 
     def teacher_score(self, teacher_ids: set[int], placed: dict[int, LessonAssignment]) -> int:
-        """S11-S13 of these teachers (a penalty, so <= 0)."""
+        """S4-S6 of these teachers (a penalty, so <= 0)."""
         return -sum(self.teacher_penalty(teacher_id, placed).total for teacher_id in teacher_ids)
 
     def slots_of(self, unit: tuple[int, ...]) -> tuple[int, ...]:
@@ -557,7 +557,7 @@ class _Optimizer:
                 yield unit, targets
 
     def teacher_improvable_units(self) -> Iterator[tuple[tuple[int, ...], list[tuple[int, ...]]]]:
-        """S11-S13: every movable unit of a teacher whose days cost points,
+        """S4-S6: every movable unit of a teacher whose days cost points,
         with every other place of its size (in slot order) -- whether one
         is better depends on the teacher's other lessons, so try_step()
         decides."""
@@ -609,9 +609,9 @@ def optimize_preferred_periods(
     lessons as handed to the search; a set time_slot_id there = fixed).
     Returns it improved for the soft constraints (see the module
     docstring), in the same order; unchanged when there is nothing to
-    prefer. preferred_subject_ids: S8 (國語文、數學); avoided_subject_ids:
-    S9 (體育); activity_subject_ids: S10 (活動性課程); teacher_day_rules:
-    S11-S13 (None: off)."""
+    prefer. preferred_subject_ids: S1 (國語文、數學); avoided_subject_ids:
+    S2 (體育); activity_subject_ids: S3 (活動性課程); teacher_day_rules:
+    S4-S6 (None: off)."""
     preferences = SoftPreferences(preferred_subject_ids, avoided_subject_ids, activity_subject_ids)
     preferred_slots = preferred_time_slot_ids(resources)
     last_slots = last_time_slot_ids_by_class(

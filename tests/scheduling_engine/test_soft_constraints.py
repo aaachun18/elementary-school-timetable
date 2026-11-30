@@ -1,4 +1,4 @@
-"""Tests for the soft constraints S9 (體育 not in 第 1、4、5 節) and S10
+"""Tests for the soft constraints S2 (體育 not in 第 1、4、5 節) and S3
 (活動性課程 in the last period of a full day), scheduling_engine/algorithms/
 preferred_periods.py. Pure Python, no database."""
 
@@ -135,8 +135,8 @@ def test_an_activity_subject_takes_the_last_period_of_a_full_day() -> None:
 
 def test_one_preference_is_not_bought_with_another() -> None:
     # 體育 is an activity subject too, and the class's day ends at 第 5 節
-    # -- an avoided period: moving 體育 there would gain a point (S10) only
-    # to lose one (S9), so nothing moves.
+    # -- an avoided period: moving 體育 there would gain a point (S3) only
+    # to lose one (S2), so nothing moves.
     resources = _resources(
         class_allowed_time_slots=[
             ClassAllowedTimeSlots(CLASS_ID, frozenset(_slot_id(1, period) for period in (1, 2, 3, 4, 6)))

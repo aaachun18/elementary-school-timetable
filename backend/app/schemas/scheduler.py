@@ -74,7 +74,7 @@ class SchedulerRunResult(BaseModel):
     backtrack_count: int
     preferred_period_score: int = 0
     preferred_period_lesson_count: int = 0
-    # S11-S13: what the teachers' days still cost after the soft pass --
+    # S4-S6: what the teachers' days still cost after the soft pass --
     # gaps of teachers who are no 導師, periods beyond 5 a day and uneven
     # days of 專任 teachers, and 鐘點教師's days beyond the first.
     teacher_gap_periods: int = 0

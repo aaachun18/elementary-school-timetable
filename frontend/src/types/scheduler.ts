@@ -26,7 +26,7 @@ export interface RunSchedulerSuccessResponse {
   // how many there are.
   preferred_period_score: number;
   preferred_period_lesson_count: number;
-  // S11-S13: what the teachers' days still cost after the soft pass.
+  // S4-S6: what the teachers' days still cost after the soft pass.
   teacher_gap_periods: number;
   over_daily_limit_periods: number;
   uneven_day_periods: number;

@@ -1,10 +1,10 @@
-"""Tests for the teacher-day soft constraints S11-S13,
+"""Tests for the teacher-day soft constraints S4-S6,
 scheduling_engine/algorithms/preferred_periods.py:
 
-- S11 teachers who are no 導師 (鐘點教師 too): no gaps inside a day;
-- S12 teachers who are no 鐘點教師 (導師 too): at most 5 periods a day, and
+- S4 teachers who are no 導師 (鐘點教師 too): no gaps inside a day;
+- S5 teachers who are no 鐘點教師 (導師 too): at most 5 periods a day, and
   the fullest and emptiest teaching days at most 2 apart;
-- S13 鐘點教師: as few days as possible.
+- S6 鐘點教師: as few days as possible.
 
 Pure Python, no database."""
 
@@ -68,7 +68,7 @@ def _lesson(
     lesson_id: int, class_id: int, teacher_id: int, slot: int
 ) -> tuple[LessonAssignment, LessonAssignment]:
     """(the pending lesson the search got, its placed assignment). Each
-    lesson is its own requirement and subject, so S8-S10 and the spread
+    lesson is its own requirement and subject, so S1-S3 and the spread
     guard stay out of the way."""
     pending = LessonAssignment(
         lesson_id=lesson_id,
@@ -335,7 +335,7 @@ def test_same_input_same_result() -> None:
 
 
 def test_an_hourly_teacher_never_gathers_one_requirements_lessons() -> None:
-    """The spread guard wins over S13: two lessons of ONE requirement on
+    """The spread guard wins over S6: two lessons of ONE requirement on
     two days stay on two days, even for a 鐘點教師."""
     first, second = _lesson(1, 1, TEACHER, _slot_id(MONDAY, 1)), _lesson(2, 1, TEACHER, _slot_id(TUESDAY, 1))
     same_requirement = [

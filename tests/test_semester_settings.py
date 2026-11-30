@@ -451,12 +451,12 @@ def test_run_scheduler_uses_the_records_maximum(client: TestClient) -> None:
     assert response.status_code == 422
 
 
-# --- S11-S13: the teachers' days after the soft pass ---
+# --- S4-S6: the teachers' days after the soft pass ---
 
 
 def test_run_scheduler_gathers_an_hourly_teacher_into_one_day(client: TestClient) -> None:
     """A 鐘點教師 teaching two classes one lesson each ends up teaching on
-    one day only (S13), and the response reports what the teachers' days
+    one day only (S6), and the response reports what the teachers' days
     still cost. (Two lessons of ONE class's subject would stay on separate
     days: the soft pass never gathers a requirement's lessons.)"""
     record_id = _record(client)

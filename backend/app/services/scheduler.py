@@ -647,11 +647,11 @@ class SchedulerRunOutcome:
 # The soft constraints' subjects are found by name. Schools name subjects
 # a little differently (國語文 / 國語 / 國文), so a subject counts when its
 # name CONTAINS one of these words.
-# S8: in 第 1–2 節 (any school type).
+# S1: in 第 1–2 節 (any school type).
 PREFERRED_PERIOD_KEYWORDS = ("國語", "國文", "數學")
-# S9: not in 第 1、4、5 節 (any school type).
+# S2: not in 第 1、4、5 節 (any school type).
 AVOIDED_PERIOD_KEYWORDS = ("體育",)
-# S10 (國小 only): every subject whose name contains none of these is an
+# S3 (國小 only): every subject whose name contains none of these is an
 # activity subject (活動性課程) for the last period of a full day.
 NON_ACTIVITY_KEYWORDS = ("國語", "國文", "數學", "英語", "英文", "社會", "自然", "本土語")
 
@@ -684,7 +684,7 @@ def soft_constraint_subjects(db: Session, school_id: int) -> SoftSubjects:
 def teacher_day_rules(
     db: Session, schedule_version: ScheduleVersion, resources: SchedulingResources
 ) -> TeacherDayRules:
-    """S11-S13 (engine: preferred_periods.py): the record's 導師 (no gap
+    """S4-S6 (engine: preferred_periods.py): the record's 導師 (no gap
     rule) and 鐘點教師 (SemesterTeacher.is_hourly: few days instead of 5 a
     day, evenly spread)."""
     semester_teachers = load_semester_teachers(
@@ -774,7 +774,7 @@ def run_scheduler(
         # without breaking any hard constraint (engine:
         # preferred_periods.py): 國語文 / 數學 in 第 1–2 節, 體育 out of
         # 第 1、4、5 節, (國小) activity subjects in the last period of
-        # a full day, and the teachers' days (S11-S13).
+        # a full day, and the teachers' days (S4-S6).
         soft = soft_constraint_subjects(db, school_id_of_version(db, schedule_version))
         preferred_periods = optimize_preferred_periods(
             result.state.assignments,
