@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.routers.academic_year import router as academic_year_router
+from app.routers.assignment_import import router as assignment_import_router
 from app.routers.combined_lesson import router as combined_lesson_router
 from app.routers.auth import router as auth_router
 from app.routers.class_ import router as class_router
@@ -41,6 +42,7 @@ from app.services.exceptions import (
     DuplicateValueError,
     InactiveRoomAssignmentError,
     InactiveTeacherAssignmentError,
+    InvalidImportFileError,
     InvalidLessonPatternError,
     InvalidTeacherPeriodsError,
     InvalidReferenceError,
@@ -89,6 +91,7 @@ app.include_router(semester_settings_router)
 app.include_router(teacher_router)
 app.include_router(grade_subject_requirement_router)
 app.include_router(class_subject_requirement_router)
+app.include_router(assignment_import_router)
 app.include_router(combined_lesson_router)
 app.include_router(lesson_router)
 app.include_router(schedule_version_router)
@@ -162,6 +165,11 @@ def handle_invalid_teacher_periods(
 def handle_school_structure_violation(
     request: Request, exc: SchoolStructureViolationError
 ) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+
+@app.exception_handler(InvalidImportFileError)
+def handle_invalid_import_file(request: Request, exc: InvalidImportFileError) -> JSONResponse:
     return JSONResponse(status_code=422, content={"detail": str(exc)})
 
 

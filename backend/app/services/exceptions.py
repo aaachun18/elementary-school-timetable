@@ -52,6 +52,13 @@ class InvalidReferenceError(Exception):
     """
 
 
+class InvalidImportFileError(Exception):
+    """An uploaded 任課分配 file that can't be used at all (-> 422): empty,
+    too large, not an .xlsx, missing a header, too many rows. Problems of
+    single rows are not errors but part of the preview. The message is
+    Chinese text for the user."""
+
+
 class InvalidLessonPatternError(Exception):
     """Task 87: a requirement's lesson_pattern doesn't add up to its
     weekly_periods after an update (-> 422). The message is the Chinese
