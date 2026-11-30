@@ -8,10 +8,11 @@ v3: every record owns its own settings (schedule_version_id), and only a
 timetable keeps the settings it was made under.
 """
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.models.class_subject_requirement import ClassSubjectRequirement
 from app.models.grade_class import Class, Grade
 from app.models.schedule_version import ScheduleVersion
 from app.models.semester_grade_time_slot import SemesterGradeTimeSlot
@@ -104,7 +105,12 @@ def replace_semester_teachers(
     school (else 422), and every teacher active -- only 啟用 accounts take
     part (else 409). A class whose 導師 changed has its default subjects
     follow (services/homeroom.py). None if the record doesn't exist in the
-    school; a record that is not 尚未排課 -> 409. One transaction."""
+    school; a record that is not 尚未排課 -> 409. One transaction.
+
+    A teacher taken out of the list also leaves every requirement naming
+    them as 指定老師: those become 不指定 (the wizard lists them and asks
+    first) -- a 指定老師 must take part, or the lessons could never be
+    scheduled."""
     schedule_version = get_in_school(db, ScheduleVersion, version_id, school_id)
     if schedule_version is None:
         return None
@@ -163,11 +169,33 @@ def replace_semester_teachers(
                 if entry.homeroom_class_id is not None
             },
         )
+        _stage_clear_withdrawn_teachers(
+            db, version_id, {entry.teacher_id for entry in data.teachers}
+        )
         db.commit()
     except IntegrityError as exc:
         db.rollback()
         raise_for_integrity_error(exc)
     return _read_semester_teachers(db, version_id)
+
+
+def _stage_clear_withdrawn_teachers(
+    db: Session, version_id: int, participant_ids: set[int]
+) -> None:
+    """Staged: the record's requirements whose 指定老師 no longer takes
+    part become 不指定."""
+    db.flush()
+    condition = (ClassSubjectRequirement.schedule_version_id == version_id) & (
+        ClassSubjectRequirement.required_teacher_id.is_not(None)
+    )
+    if participant_ids:
+        condition = condition & ClassSubjectRequirement.required_teacher_id.not_in(participant_ids)
+    db.execute(
+        update(ClassSubjectRequirement)
+        .where(condition)
+        .values(required_teacher_id=None)
+        .execution_options(synchronize_session="fetch")
+    )
 
 
 # --- grades' open time slots (年級與可排節次) ---

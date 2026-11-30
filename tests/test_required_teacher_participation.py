@@ -3,7 +3,11 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 from app.services.class_subject_requirement import not_participating_message
-from tests.api_helpers import create_enrolled_teacher, create_teacher, withdraw_teacher
+from tests.api_helpers import (
+    create_enrolled_teacher,
+    create_teacher,
+    leave_withdrawn_required_teacher,
+)
 from tests.test_lesson_pattern_batch import URL, _two_classes
 from tests.test_scheduler import _create_class, _create_record, _create_subject
 
@@ -83,7 +87,7 @@ def test_clearing_the_teacher_is_always_fine(client: TestClient) -> None:
     record_id, first, _ = _two_classes(client, 12006)
     teacher_id = create_enrolled_teacher(client, record_id, "參與老師")
     client.patch(f"{URL}/{first}", json={"required_teacher_id": teacher_id})
-    withdraw_teacher(client, record_id, teacher_id)
+    leave_withdrawn_required_teacher(client, record_id, teacher_id)
 
     response = client.patch(f"{URL}/{first}", json={"required_teacher_id": None})
 
@@ -94,12 +98,13 @@ def test_clearing_the_teacher_is_always_fine(client: TestClient) -> None:
 def test_another_field_can_change_while_the_teacher_no_longer_takes_part(
     client: TestClient,
 ) -> None:
-    """Only a teacher being set is checked: a teacher taken out of 教師設定
-    afterwards doesn't block every other edit of the requirement."""
+    """Only a teacher being set is checked: a requirement still naming a
+    teacher who no longer takes part (older data -- 教師設定 now clears
+    them) doesn't block every other edit of the requirement."""
     record_id, first, _ = _two_classes(client, 12007)
     teacher_id = create_enrolled_teacher(client, record_id, "參與老師")
     client.patch(f"{URL}/{first}", json={"required_teacher_id": teacher_id})
-    withdraw_teacher(client, record_id, teacher_id)
+    leave_withdrawn_required_teacher(client, record_id, teacher_id)
 
     response = client.patch(f"{URL}/{first}", json={"lesson_pattern": "2+1"})
 

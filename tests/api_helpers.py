@@ -8,10 +8,12 @@ from collections.abc import Iterable
 from itertools import count
 
 from fastapi.testclient import TestClient
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.main import app
+from app.models.class_subject_requirement import ClassSubjectRequirement
 from app.models.grade_class import Class, Grade
 from tests.conftest import (
     get_test_school_id,
@@ -77,9 +79,8 @@ def enroll_teacher(
 
 def withdraw_teacher(client: TestClient, schedule_version_id: int, teacher_id: int) -> None:
     """Takes the teacher out of the record's teachers (教師設定), keeping
-    every other one. A requirement naming the teacher keeps it -- the way
-    a record ends up with a 指定老師 who no longer takes part, now that
-    one can't be set directly."""
+    every other one. Requirements naming the teacher as 指定老師 become
+    不指定 in the same save."""
     current = client.get(f"/api/v1/schedule-versions/{schedule_version_id}/teachers").json()
     entries = [
         {
@@ -96,6 +97,33 @@ def withdraw_teacher(client: TestClient, schedule_version_id: int, teacher_id: i
         f"/api/v1/schedule-versions/{schedule_version_id}/teachers", json={"teachers": entries}
     )
     assert response.status_code == 200, response.json()
+
+
+def leave_withdrawn_required_teacher(
+    client: TestClient, schedule_version_id: int, teacher_id: int
+) -> None:
+    """A record whose requirements still name `teacher_id` as 指定老師
+    although the teacher no longer takes part: the teacher is taken out,
+    then the requirements that named them are given the teacher back
+    straight in the database. The API never leaves a record like this any
+    more (POST/PATCH refuse such a teacher, 教師設定 clears them); data saved
+    before those rules can still be, and the scheduler explains it."""
+    db = db_of(client)
+    named = list(
+        db.scalars(
+            select(ClassSubjectRequirement.id).where(
+                ClassSubjectRequirement.schedule_version_id == schedule_version_id,
+                ClassSubjectRequirement.required_teacher_id == teacher_id,
+            )
+        )
+    )
+    withdraw_teacher(client, schedule_version_id, teacher_id)
+    db.execute(
+        update(ClassSubjectRequirement)
+        .where(ClassSubjectRequirement.id.in_(named))
+        .values(required_teacher_id=teacher_id)
+    )
+    db.commit()
 
 
 def create_enrolled_teacher(

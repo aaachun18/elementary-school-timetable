@@ -1,11 +1,14 @@
 import { useEffect, useId, useState, type ReactElement } from "react";
 import { Link } from "react-router-dom";
 import { list as listClasses } from "../../api/classes";
+import { list as listRequirements } from "../../api/classSubjectRequirements";
 import { list as listGrades } from "../../api/grades";
+import { list as listSubjects } from "../../api/subjects";
 import { list as listTeachers } from "../../api/teachers";
 import { list as listTimeSlots } from "../../api/timeSlots";
 import { listTeachers as listSemesterTeachers, replaceTeachers } from "../../api/semesterSettings";
 import { extractApiErrorMessage } from "../../constants/errorMessages";
+import { useConfirm } from "../../hooks/useConfirm";
 import { useResource } from "../../hooks/useResource";
 import { useTeacherNames } from "../../hooks/useTeacherAccounts";
 import type { Class } from "../../types/class";
@@ -15,6 +18,7 @@ import type { TimeSlot } from "../../types/timeSlot";
 import { classesWithoutHomeroom, missingHomeroomMessage, sortClassesByGrade } from "../../utils/homeroom";
 import { saveTeachersDisabledReason } from "../../utils/disabledReason";
 import { DEFAULT_MAX_WEEKLY_PERIODS, periodsRangeError, wizardStepLabel } from "../../utils/wizard";
+import { withdrawnAssignments, withdrawnAssignmentsConfirm } from "../../utils/withdrawnTeachers";
 import ActionBar from "../ActionBar";
 import CardHeader from "../CardHeader";
 import DisabledReason from "../DisabledReason";
@@ -173,6 +177,7 @@ function TeachersForm({
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const saveReasonId = useId();
+  const { confirm, dialog: confirmDialog } = useConfirm();
 
   function update(teacherId: number, change: Partial<Draft>): void {
     setDrafts((previous) => {
@@ -240,6 +245,28 @@ function TeachersForm({
       };
     });
     try {
+      // A teacher taken out leaves their 指定老師 requirements (the backend
+      // makes them 不指定): list them and ask first.
+      const [requirements, subjects] = await Promise.all([
+        listRequirements(0, 1000, { schedule_version_id: versionId }),
+        listSubjects(0, 1000),
+      ]);
+      const teacherById = new Map(teachers.map((teacher) => [teacher.id, teacher]));
+      const subjectName = new Map(subjects.map((subject) => [subject.id, subject.name]));
+      const confirmText = withdrawnAssignmentsConfirm(
+        withdrawnAssignments(requirements, new Set(entries.map((entry) => entry.teacher_id))),
+        {
+          teacher: (id) => {
+            const teacher = teacherById.get(id);
+            return teacher === undefined ? "（已停用的老師）" : teacherLabel(teacher);
+          },
+          className: (id) => classById.get(id)?.name ?? "",
+          subject: (id) => subjectName.get(id) ?? "",
+        },
+      );
+      if (confirmText !== null && !(await confirm(confirmText))) {
+        return;
+      }
       await replaceTeachers(versionId, entries);
       onNext();
     } catch (caught) {
@@ -427,6 +454,7 @@ function TeachersForm({
             onCancel={() => setPickerTeacher(null)}
           />
         )}
+        {confirmDialog}
       </div>
       {/* Task 100: no 上一步 -- step 1's semester is fixed once the record
           exists, so there is nothing to go back to. */}
