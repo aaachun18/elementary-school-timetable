@@ -365,6 +365,41 @@ def test_stops_at_the_time_limit_without_claiming_infeasibility() -> None:
     assert result.failure_type == "TIMEOUT"
 
 
+# --- Blocks on different days: free day counting (2026-11-30) ---
+
+
+def _pattern_class(periods_by_day: dict[int, list[int]]) -> tuple[list[LessonAssignment], SchedulingResources]:
+    """One class, one requirement of 3 lessons with the pattern 1+1+1: its
+    3 blocks must go on 3 different days."""
+    lessons = [_lesson(lesson_id, 1) for lesson_id in (1, 2, 3)]
+    blocks = [LessonBlock(1, block_no, (block_no,)) for block_no in (1, 2, 3)]
+    return lessons, _resources(lessons, periods_by_day, [7], lesson_blocks=blocks)
+
+
+def test_too_few_days_for_the_blocks_is_found_before_any_placement() -> None:
+    """4 free slots are enough for 3 lessons, but they lie on 2 days and
+    the 3 blocks need 3 days: no timetable, and the search knows it before
+    placing anything (it used to find out only after placing two blocks)."""
+    lessons, resources = _pattern_class({1: [1, 2], 2: [1, 2]})
+
+    result = schedule_forward_checking(lessons, resources)
+
+    assert result.success is False
+    assert result.state is None
+    assert result.failure_type == "DEFINITELY_INFEASIBLE"
+    assert result.node_count == 0
+
+
+def test_enough_days_for_the_blocks_still_schedules() -> None:
+    lessons, resources = _pattern_class({1: [1, 2], 2: [1, 2], 3: [1]})
+
+    result = schedule_forward_checking(lessons, resources)
+
+    _assert_valid(result, lessons, resources)
+    weekdays = {assignment.time_slot_id // 10 for assignment in result.state.assignments}  # type: ignore[union-attr]
+    assert weekdays == {1, 2, 3}
+
+
 # --- No node limit, only the time limit (自動排課) ---
 
 

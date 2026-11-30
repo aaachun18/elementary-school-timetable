@@ -17,7 +17,13 @@ limit although a timetable exists. This search differs in four ways:
    the search reaches it.
 2. Free slot counting. A class (or a lesson's fixed teacher) still needs as
    many different time slots as it has lessons left; when fewer are still
-   reachable by its waiting units, the branch is a dead end.
+   reachable by its waiting units, the branch is a dead end. Likewise a
+   requirement with a lesson pattern (連堂樣式) needs as many different
+   days as it has blocks left -- its blocks go on different days -- so
+   when fewer days are still reachable by its waiting blocks, the branch
+   is a dead end too (2026-11-30: without this, a full timetable with
+   1+1+1+1 patterns found such a dead end only many placements later).
+   Both are checked once before the search as well.
 3. Most constrained first, decided anew at every step: the waiting unit
    with the fewest candidates left is placed next.
 4. Restarts. A run that has backtracked too often starts over with a new
@@ -101,7 +107,8 @@ STRICT_TIME_SHARE = 0.5
 # different days.
 HeldKey = tuple[str, int, int]
 # Whose free time slots are counted (point 2): ("class", class) or
-# ("teacher", teacher).
+# ("teacher", teacher) -- or whose free days: ("block_days", requirement),
+# counted the same way with a weekday in place of a time slot.
 Owner = tuple[str, int]
 
 
@@ -149,7 +156,8 @@ class _Candidate:
     room_slots: frozenset[tuple[int, int]]
     # teacher -> periods it adds to the teacher's week.
     teacher_periods: tuple[tuple[int, int], ...]
-    # The (class, slot) / (teacher, slot) it would fill: counted for point 2.
+    # The (class, slot) / (teacher, slot) / (block requirement, weekday) it
+    # would fill: counted for point 2.
     covered_slots: frozenset[tuple[Owner, int]]
     # H15: (requirement, teacher) of its lessons -- every other lesson of
     # the requirement must get the same teacher.
@@ -163,7 +171,8 @@ class _Unit:
     unit: SchedulingUnit
     candidates: list[_Candidate]
     # Point 2: slots it still needs per owner -- its lessons per class, and
-    # per teacher only where every candidate has that teacher.
+    # per teacher only where every candidate has that teacher; one day per
+    # block requirement it places a block of.
     needs: dict[Owner, int]
 
 
@@ -409,6 +418,7 @@ def _describe(
         requirement_id = requirement_of_block_lesson.get(assignment.lesson_id)
         if requirement_id is not None and slot in weekday_of:
             held.add(("block_day", requirement_id, weekday_of[slot]))
+            covered.add((("block_days", requirement_id), weekday_of[slot]))
     return _Candidate(
         assignments=assignments,
         held_keys=frozenset(held),
@@ -430,7 +440,17 @@ def _needs(unit: SchedulingUnit, candidates: list[_Candidate]) -> dict[Owner, in
             shared &= set(candidate.teacher_periods)
         for teacher, periods in shared:
             needs[("teacher", teacher)] += periods
+        # One day for each block requirement every candidate covers a day of.
+        block_days = _block_day_owners(candidates[0])
+        for candidate in candidates[1:]:
+            block_days &= _block_day_owners(candidate)
+        for owner in block_days:
+            needs[owner] += 1
     return dict(needs)
+
+
+def _block_day_owners(candidate: _Candidate) -> set[Owner]:
+    return {owner for owner, _ in candidate.covered_slots if owner[0] == "block_days"}
 
 
 def luby(index: int) -> int:
@@ -518,7 +538,7 @@ class _Search:
             return "DEFINITELY_INFEASIBLE"
         while True:
             self._reset()
-            if any(count == 0 for count in self.alive_count):
+            if any(count == 0 for count in self.alive_count) or not self._enough_coverable():
                 return "DEFINITELY_INFEASIBLE"
             allowance = luby(self.restart_count + 1) * RESTART_UNIT_BACKTRACKS
             try:
@@ -666,6 +686,11 @@ class _Search:
 
         if any(self.alive_count[index] == 0 for index in self.waiting):
             return False
+        return self._enough_coverable()
+
+    def _enough_coverable(self) -> bool:
+        """Point 2: every owner can still reach as many slots (or days) as
+        its waiting units need."""
         return all(self.coverable[owner] >= count for owner, count in self.need.items() if count > 0)
 
     def _take_back(self, frame: _Frame) -> None:
