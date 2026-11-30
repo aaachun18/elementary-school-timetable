@@ -85,8 +85,12 @@ FailureType = Literal["DEFINITELY_INFEASIBLE", "SEARCH_LIMIT_EXCEEDED", "TIMEOUT
 # Backtracks a run may make before starting over, times the Luby number of
 # the run (see the module docstring).
 RESTART_UNIT_BACKTRACKS = 30
-# Placements tried in all runs together before giving up.
+# Placements tried in all runs together before giving up. A caller with a
+# time limit may pass max_nodes=None to search until that time is up (自動排課
+# does: a node limit reached before the time limit only wasted the time
+# left).
 DEFAULT_MAX_NODES = 1_000_000
+NO_LIMIT_MESSAGE = "schedule_forward_checking needs a search limit: max_nodes or timeout_seconds"
 # 導師 rule: the share of the time (and nodes) the search with the rule as
 # a hard constraint may use before the relaxed search takes over.
 STRICT_TIME_SHARE = 0.5
@@ -110,7 +114,8 @@ class ForwardCheckingResult:
     - DEFINITELY_INFEASIBLE: a run tried everything without being cut off
       for a restart, or a lesson has no candidate teacher at all
       (lesson_failures) -- a certain answer.
-    - SEARCH_LIMIT_EXCEEDED: `max_nodes` placements tried in all runs.
+    - SEARCH_LIMIT_EXCEEDED: `max_nodes` placements tried in all runs
+      (never when max_nodes is None).
     - TIMEOUT: `timeout_seconds` elapsed.
     Neither of the last two says that no timetable exists.
     """
@@ -177,8 +182,12 @@ def schedule_forward_checking(
     resources: SchedulingResources,
     seed: int = 0,
     timeout_seconds: float | None = None,
-    max_nodes: int = DEFAULT_MAX_NODES,
+    max_nodes: int | None = DEFAULT_MAX_NODES,
 ) -> ForwardCheckingResult:
+    """max_nodes None: no node limit, only the time limit -- which then
+    must be given (the search always has a limit: ValueError otherwise)."""
+    if max_nodes is None and timeout_seconds is None:
+        raise ValueError(NO_LIMIT_MESSAGE)
     start_time = time.monotonic()
     tables = build_lookup_tables(resources)
 
@@ -212,7 +221,7 @@ def schedule_forward_checking(
     units = _prepare_units(lessons, resources, constraints, rule)
     totals = _Totals()
 
-    def search(budget: int | None, time_limit: float | None, node_limit: int) -> "_Search":
+    def search(budget: int | None, time_limit: float | None, node_limit: int | None) -> "_Search":
         found = _Search(
             units,
             resources,
@@ -252,7 +261,7 @@ def schedule_forward_checking(
         strict = search(
             0,
             None if timeout_seconds is None else timeout_seconds * STRICT_TIME_SHARE,
-            int(max_nodes * STRICT_TIME_SHARE),
+            None if max_nodes is None else int(max_nodes * STRICT_TIME_SHARE),
         )
         if strict.failure_type is None:
             assignments = strict.placed_assignments()
@@ -310,13 +319,13 @@ class _Totals:
 
 
 def _minimize_cross_homeroom(
-    search: Callable[[int | None, float | None, int], "_Search"],
+    search: Callable[[int | None, float | None, int | None], "_Search"],
     start_time: float,
     resources: SchedulingResources,
     rule: HomeroomRule,
     constraints: list[BaseConstraint],
     timeout_seconds: float | None,
-    max_nodes: int,
+    max_nodes: int | None,
     totals: _Totals,
 ) -> list[LessonAssignment] | FailureType:
     """The 導師 rule could not be kept (or not within its share of the
@@ -324,15 +333,18 @@ def _minimize_cross_homeroom(
     remaining time and nodes allow. Returns the best timetable found, or
     the failure of the search without the rule (then there is no timetable
     within the limits, 導師 rule or not)."""
-    first = search(None, timeout_seconds, max_nodes - totals.node_count)
+    def nodes_left() -> int | None:
+        return None if max_nodes is None else max_nodes - totals.node_count
+
+    first = search(None, timeout_seconds, nodes_left())
     if first.failure_type is not None:
         return first.failure_type
     best = reduce_cross_homeroom(first.placed_assignments(), resources, rule, constraints)
     best_cost = rule.count(best)
-    while best_cost > 0 and totals.node_count < max_nodes:
+    while best_cost > 0 and (max_nodes is None or totals.node_count < max_nodes):
         if timeout_seconds is not None and time.monotonic() - start_time >= timeout_seconds:
             break
-        tighter = search(best_cost - 1, timeout_seconds, max_nodes - totals.node_count)
+        tighter = search(best_cost - 1, timeout_seconds, nodes_left())
         if tighter.failure_type is not None:
             # Proven impossible, or out of time / nodes: keep the best.
             break
@@ -455,7 +467,7 @@ class _Search:
     rng: random.Random
     start_time: float
     timeout_seconds: float | None
-    max_nodes: int
+    max_nodes: int | None
     # 導師 rule: the most cross-homeroom periods allowed (None: no limit).
     budget: int | None = None
     failure_type: FailureType | None = None
@@ -591,7 +603,7 @@ class _Search:
     def _check_limits(self) -> None:
         if self.timeout_seconds is not None and time.monotonic() - self.start_time > self.timeout_seconds:
             raise _Stop("TIMEOUT")
-        if self.node_count >= self.max_nodes:
+        if self.max_nodes is not None and self.node_count >= self.max_nodes:
             raise _Stop("SEARCH_LIMIT_EXCEEDED")
 
     def _most_constrained(self) -> int:

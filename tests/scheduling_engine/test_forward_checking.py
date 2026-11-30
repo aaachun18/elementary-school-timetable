@@ -8,7 +8,10 @@ from pathlib import Path
 
 from scheduling_engine.algorithms.backtracking import schedule_backtracking
 from scheduling_engine.algorithms.blocks import block_constraints
+import pytest
+
 from scheduling_engine.algorithms.forward_checking import (
+    NO_LIMIT_MESSAGE,
     ForwardCheckingResult,
     luby,
     schedule_forward_checking,
@@ -360,6 +363,35 @@ def test_stops_at_the_time_limit_without_claiming_infeasibility() -> None:
     assert result.success is False
     assert result.state is None
     assert result.failure_type == "TIMEOUT"
+
+
+# --- No node limit, only the time limit (自動排課) ---
+
+
+def test_without_a_node_limit_the_time_limit_alone_finds_the_timetable() -> None:
+    lessons, resources = _full_week_class()
+
+    result = schedule_forward_checking(lessons, resources, timeout_seconds=60, max_nodes=None)
+
+    assert result.success is True and result.state is not None
+    _assert_valid(result, lessons, resources)
+
+
+def test_without_a_node_limit_it_stops_on_time_never_on_nodes() -> None:
+    lessons, resources = _full_week_class()
+
+    result = schedule_forward_checking(lessons, resources, timeout_seconds=0, max_nodes=None)
+
+    assert result.success is False
+    assert result.state is None
+    assert result.failure_type == "TIMEOUT"
+
+
+def test_no_node_limit_and_no_time_limit_is_refused() -> None:
+    lessons, resources = _full_week_class()
+
+    with pytest.raises(ValueError, match=NO_LIMIT_MESSAGE):
+        schedule_forward_checking(lessons, resources, timeout_seconds=None, max_nodes=None)
 
 
 # --- Seeds ---

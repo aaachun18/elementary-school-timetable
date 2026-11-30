@@ -126,6 +126,25 @@ def test_rule_is_relaxed_with_fewest_cross_periods_when_it_cannot_hold() -> None
         _assert_valid(result.state.assignments, resources)
 
 
+def test_relaxed_search_without_a_node_limit() -> None:
+    """自動排課 passes max_nodes=None: the strict search's share and the
+    relaxed search's minimizing both run on the time limit alone."""
+    lessons = [_lesson(1, 1, 1), _lesson(2, 3, 2), _lesson(3, 4, 2)]
+    resources = _resources(
+        lessons,
+        teacher_unavailability=[TeacherUnavailability(teacher_id=HOMEROOM_2, time_slot_id=slot) for slot in SLOTS],
+        teacher_workload_limits=[TeacherWorkloadLimit(teacher_id=SUBJECT_TEACHER, max_weekly_periods=1)],
+    )
+    for seed in SEEDS:
+        result = schedule_forward_checking(
+            lessons, resources, seed=seed, timeout_seconds=30, max_nodes=None
+        )
+        assert result.success and result.state is not None
+        assert result.homeroom_rule_relaxed is True
+        assert result.cross_homeroom_periods == 1
+        _assert_valid(result.state.assignments, resources)
+
+
 def test_relaxed_search_minimizes_over_several_requirements() -> None:
     """Class 2 has three 1-period requirements and 導師 2 is never
     available; the subject teacher can take 2 of them, so the minimum is 1

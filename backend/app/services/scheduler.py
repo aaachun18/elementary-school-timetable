@@ -676,7 +676,9 @@ def teacher_day_rules(
     )
 
 
-# Task 104: how long 自動排課 may search before answering TIMEOUT.
+# Task 104: how long 自動排課 may search before answering TIMEOUT. The time
+# is its only limit (no node limit, max_nodes=None): a node limit used to
+# stop a hard search well before the 90 seconds were up.
 SCHEDULER_TIMEOUT_SECONDS = 90
 
 
@@ -743,6 +745,7 @@ def run_scheduler(
         resources,
         seed=new_scheduler_seed() if seed is None else seed,
         timeout_seconds=SCHEDULER_TIMEOUT_SECONDS,
+        max_nodes=None,
     )
     preferred_periods: PreferredPeriodsResult | None = None
 
