@@ -700,6 +700,11 @@ def teacher_day_rules(
 # is its only limit (no node limit, max_nodes=None): a node limit used to
 # stop a hard search well before the 90 seconds were up.
 SCHEDULER_TIMEOUT_SECONDS = 90
+# How long the soft constraint step (hill climbing + simulated annealing,
+# engine: preferred_periods.py) may run after a successful search. 2026-12-01:
+# raised from the engine's 15 seconds -- on a 41-class school with 連堂 half
+# the runs were cut short before the annealing's moves were done.
+SOFT_OPTIMIZATION_TIMEOUT_SECONDS = 30
 
 
 def new_scheduler_seed() -> int:
@@ -787,6 +792,7 @@ def run_scheduler(
             # The same seed as the search: the same settings and seed give
             # the same timetable again, optimization included.
             seed=result.seed,
+            timeout_seconds=SOFT_OPTIMIZATION_TIMEOUT_SECONDS,
         )
         result.state.assignments = preferred_periods.assignments
         # Task 81: never write a schedule that moved a fixed Lesson. Cannot

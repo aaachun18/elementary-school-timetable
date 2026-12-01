@@ -10,8 +10,12 @@ import { BUTTON_PRIMARY, BUTTON_SECONDARY, ERROR_TEXT, MUTED_TEXT, SUCCESS_PANEL
 // 尚未排課, so its settings can be fixed and the run tried again). A
 // scheduled record becomes the school's newest, so its 編號 is then 1.
 const NEWEST_DISPLAY_NUMBER = 1;
-// Task 104: the backend's SCHEDULER_TIMEOUT_SECONDS (services/scheduler.py).
+// Task 104: the backend's SCHEDULER_TIMEOUT_SECONDS (services/scheduler.py)
+// -- the search -- plus SOFT_OPTIMIZATION_TIMEOUT_SECONDS, the soft
+// constraint step after a successful search (30 since 2026-12-01).
 const SCHEDULER_TIMEOUT_SECONDS = 90;
+const SOFT_OPTIMIZATION_TIMEOUT_SECONDS = 30;
+const LONGEST_RUN_SECONDS = SCHEDULER_TIMEOUT_SECONDS + SOFT_OPTIMIZATION_TIMEOUT_SECONDS;
 
 export default function AutoScheduleOutcome({
   versionId,
@@ -27,7 +31,7 @@ export default function AutoScheduleOutcome({
   if (state.isRunning) {
     return (
       <p className={`${MUTED_TEXT} mt-2`}>
-        排課可能需要一點時間（最多 {SCHEDULER_TIMEOUT_SECONDS} 秒），請耐心等候。
+        排課可能需要一點時間（最多 {LONGEST_RUN_SECONDS} 秒），請耐心等候。
       </p>
     );
   }

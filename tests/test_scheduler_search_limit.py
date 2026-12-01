@@ -31,3 +31,28 @@ def test_run_scheduler_searches_on_the_time_limit_alone(
     assert len(calls) == 1
     assert calls[0]["timeout_seconds"] == scheduler_service.SCHEDULER_TIMEOUT_SECONDS
     assert calls[0]["max_nodes"] is None
+
+
+def test_run_scheduler_optimizes_for_thirty_seconds_with_the_search_seed(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The soft constraint step gets SOFT_OPTIMIZATION_TIMEOUT_SECONDS (30,
+    raised from 15 on 2026-12-01) and the search's seed, so the same seed
+    gives the same timetable, optimization included."""
+    calls: list[dict[str, Any]] = []
+    real_optimize = scheduler_service.optimize_preferred_periods
+
+    def recording_optimize(*args: Any, **kwargs: Any) -> Any:
+        calls.append(kwargs)
+        return real_optimize(*args, **kwargs)
+
+    monkeypatch.setattr(scheduler_service, "optimize_preferred_periods", recording_optimize)
+    _, version_id = _build_schedulable_semester(client, year=3102, weekly_periods=2)
+
+    response = client.post(f"/api/v1/schedule-versions/{version_id}/run-scheduler")
+
+    assert response.status_code == 200, response.json()
+    assert len(calls) == 1
+    assert scheduler_service.SOFT_OPTIMIZATION_TIMEOUT_SECONDS == 30
+    assert calls[0]["timeout_seconds"] == scheduler_service.SOFT_OPTIMIZATION_TIMEOUT_SECONDS
+    assert calls[0]["seed"] == response.json()["seed"]
