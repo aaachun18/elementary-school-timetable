@@ -2,7 +2,7 @@
 
 > 本文件整理「系統分析與設計」簡報需要的全部資訊：專案背景、可行性分析、SDLC 各階段、需求分析、DFD、UML（使用案例圖、類別圖、循序圖、活動圖、狀態圖、元件圖、部署圖）、ERD 與資料字典、測試與成果。
 >
-> - 內容依據：`README.md`、`docs/SYSTEM_DESIGN.md`、`AGENTS.md`、`backend/`、`scheduling_engine/`、`frontend/src/` 原始碼與 git 歷史（整理日期 2026-11-13）。
+> - 內容依據：`README.md`、`docs/SYSTEM_DESIGN.md`、`AGENTS.md`、`backend/`、`scheduling_engine/`、`frontend/src/` 原始碼與 git 歷史（整理日期 2026-11-13，2026-12-01 依目前系統更新）。
 > - 圖表都用 **Mermaid** 撰寫，可以貼到 GitHub、Notion、Obsidian、VS Code（Markdown Preview Mermaid 外掛）或 [mermaid.live](https://mermaid.live) 匯出成 PNG/SVG 再放進投影片。
 > - Mermaid 沒有原生的「使用案例圖」與「DFD」語法，本文用 flowchart 模擬（演員 / 外部實體用方框、處理用圓角、資料儲存用圓柱），正式繪製可以改用 draw.io、StarUML、Visual Paradigm 照著畫。
 
@@ -159,11 +159,11 @@ flowchart LR
 |---|---|---|
 | **1. 規劃（Planning）** | 定義專案定位（CSP 建模與求解）、優先順序（正確性 > 可理解性 > 可測試性 > …）、MVP 範圍與排除項目、技術選型 | `AGENTS.md`（專案規章）、本文第 1、2 節 |
 | **2. 需求分析（Analysis）** | 整理排課領域：教師、班級、科目、教室、時段、每週節數；定義 Hard Constraints H1–H15 與 Soft Constraints；角色權限；後續依使用者回饋修訂語意（取消任教資格、指定教室取代教室類型、新增導師、共同排課） | `AGENTS.md` 第 5–8 節、`docs/FRONTEND_REQUIREMENTS.md`、`SYSTEM_DESIGN.md` 0.5 節 |
-| **3. 系統設計（Design）** | 分層架構（API / Service / Engine / ORM）、排課引擎與框架完全隔離、資料庫 ER 設計、API 規格（REST `/api/v1`）、錯誤處理慣例、前端分階段策略、設計系統 token | `docs/SYSTEM_DESIGN.md`（架構、ER、演算法、48+ 項決策紀錄） |
-| **4. 實作（Implementation）** | 後端 FastAPI 18 個 router、40 個 service；排課引擎 18 條 constraint、5 種演算法；25 個 Alembic 遷移；前端 10 個頁面、19 個 API 模組、18 個 hooks | `backend/`、`scheduling_engine/`、`frontend/` |
-| **5. 測試（Testing）** | 三層測試：引擎純邏輯單元測試、API 整合測試（真實 PostgreSQL）、前端純函式測試；修 bug 先寫回歸測試 | `tests/`、`frontend/src/**/*.test.ts`，共 1,727 個測試 |
+| **3. 系統設計（Design）** | 分層架構（API / Service / Engine / ORM）、排課引擎與框架完全隔離、資料庫 ER 設計、API 規格（REST `/api/v1`）、錯誤處理慣例、前端分階段策略、設計系統 token | `docs/SYSTEM_DESIGN.md`（架構、ER、演算法、61 項決策紀錄） |
+| **4. 實作（Implementation）** | 後端 FastAPI 20 個 router、46 個 service；排課引擎 18 條 constraint、5 種演算法；27 個 Alembic 遷移；前端 11 個頁面、21 個 API 模組、18 個 hooks | `backend/`、`scheduling_engine/`、`frontend/` |
+| **5. 測試（Testing）** | 三層測試：引擎純邏輯單元測試、API 整合測試（真實 PostgreSQL）、前端純函式測試；修 bug 先寫回歸測試 | `tests/`、`frontend/src/**/*.test.ts`，共 1,863 個測試 |
 | **6. 部署（Deployment）** | Docker Compose 一鍵啟動（PostgreSQL + 後端 + 前端 Nginx）；GitHub Actions CI 每次 push/PR 自動跑測試、遷移驗證、前端 lint/test/build | `docker-compose.yml`、`backend/Dockerfile`、`frontend/Dockerfile`、`.github/workflows/ci.yml` |
-| **7. 維護（Maintenance）** | 依使用者回饋多輪改版（排課精靈、學校類型、排課紀錄 v3、導師與共同排課、設計系統、前向檢查演算法、導師規則…）；示範資料重置腳本；文件與截圖持續更新 | git 歷史 141 個 commit、`scripts/`、`docs/reports/` |
+| **7. 維護（Maintenance）** | 依使用者回饋多輪改版（排課精靈、學校類型、排課紀錄 v3、導師與共同排課、設計系統、前向檢查演算法、導師規則、帳號改版、鐘點教師與教師每日規則、大型學校的批次指定與 Excel 匯入、模擬退火…）；示範與大型國小資料腳本、排課基準測試腳本；文件與截圖持續更新 | git 歷史 166 個 commit、`scripts/`、`docs/reports/` |
 
 ### 3.3 開發時程（依 git 紀錄）
 
@@ -209,6 +209,9 @@ gantt
     移出課表、更換教室、文件改版             :done, r6, 2026-11-10, 1d
     導師排課規則                            :done, r7, 2026-11-12, 1d
     帳號改版（Email 帳號、寄信、離校、個人資料） :done, r8, 2026-11-17, 1d
+    鐘點教師、S4–S6 教師每日規則              :done, r9, 2026-11-29, 1d
+    批次指定老師、Excel 匯入、指定須為參與教師 :done, r10, 2026-11-30, 1d
+    大型國小基準測試、模擬退火、最佳化 30 秒   :done, r11, 2026-11-30, 2d
 ```
 
 ### 3.4 迭代里程碑摘要
@@ -224,7 +227,8 @@ gantt
 | 7 精靈改版（Task 98） | 10/20–10/23 | 6 步驟精靈、三角色、依學校隔離、排課紀錄 v3、導師、共同排課 |
 | 8 介面一致化（Task 99–103） | 10/27–10/29 | 設計系統、確認框、停用一致化、閒置登出 |
 | 9 演算法升級（Task 104） | 10/30–10/31 | 前向檢查 + Luby 重新開始、H15、S2/S3、公開首頁 |
-| 10 持續維護 | 11/10–11/12 | 移出課表、更換教室、導師排課規則 |
+| 10 持續維護 | 11/10–11/17 | 移出課表、更換教室、導師排課規則、帳號改版（Email 帳號與寄信、離校、個人資料） |
+| 11 大型學校 | 11/29–12/01 | 鐘點教師與 S4–S6；批次指定老師、任課分配 Excel 匯入、指定老師須為參與教師；41 班大型國小基準測試、模擬退火、最佳化 30 秒 |
 
 ---
 
@@ -243,9 +247,10 @@ gantt
 | FR-02 | 學校管理 | 建立學校（國小/國中/高中），自動產生年級、時段、國小預設科目與節數 | ADMIN |
 | FR-03 | 帳號管理 | 以 Email 建立帳號（系統產生密碼並寄信）、停用/啟用、重設密碼、離校、分配學校、搜尋與篩選；帳號不能刪除；教學組長與一般老師都有教師資料 | ADMIN、COORDINATOR |
 | FR-04 | 學校資料管理 | 班級（含批次新增）、科目、年級科目需求、教室（一次可容納班數）、時段標籤與可排課；停用/啟用並提示影響範圍 | COORDINATOR |
-| FR-05 | 排課精靈 | 6 步驟：學期 → 教師設定 → 年級可排節次 → 科目需求 → 共同排課 → 確認並排課；每步自動儲存、可續做 | COORDINATOR |
+| FR-05 | 排課精靈 | 6 步驟：學期 → 教師設定（含鐘點教師）→ 年級可排節次 → 科目需求 → 共同排課 → 確認並排課；每步自動儲存、可續做 | COORDINATOR |
+| FR-05a | 大量指定任課老師 | 科目需求步驟「批次指定老師」（一位老師、一科、多班）與「匯入任課分配（Excel）」（範本下載、逐列預覽、整批指定）；指定老師須為參與教師，移除參與教師時其指定自動改為不指定 | COORDINATOR |
 | FR-06 | 排課前檢查（Preflight） | 不跑搜尋就能找出必定排不出來的問題（9 類靜態可行性檢查） | COORDINATOR |
-| FR-07 | 自動排課 | 前向檢查搜尋產生合法課表，再依 Soft Constraints 最佳化；90 秒上限 | COORDINATOR |
+| FR-07 | 自動排課 | 前向檢查搜尋產生合法課表（90 秒上限），再以爬山法＋模擬退火依 Soft Constraints 最佳化（30 秒上限） | COORDINATOR |
 | FR-08 | 失敗診斷 | 排不出來時列出每個原因（類型、班級、科目、老師、時段）與建議做法，可連到對應頁面修改 | COORDINATOR |
 | FR-09 | 課表檢視 | 依班級 / 教師 / 教室三種視角查看 | COORDINATOR、TEACHER |
 | FR-10 | 衝突檢查 | 檢查整份課表的 Hard Constraint 違規與警告，並可在課表上定位 | COORDINATOR |
@@ -659,6 +664,7 @@ classDiagram
         +int min_weekly_periods
         +int max_weekly_periods
         +int homeroom_class_id
+        +bool is_hourly
     }
     class SemesterTeacherUnavailability
     class SemesterGradeTimeSlot
@@ -915,7 +921,7 @@ sequenceDiagram
             end
         end
         FC->>HC: 整份課表再驗證一次
-        FC->>SO: 爬山法最佳化 S1–S6
+        FC->>SO: 爬山法＋模擬退火最佳化 S1–S6（30 秒）
         SO-->>S: 最佳化後合法課表
         S->>DB: 寫入 Schedule、狀態 = AUTO（單一交易）
         S-->>R: 成功、seed、耗時
@@ -1002,9 +1008,9 @@ flowchart TD
     A -- 是 --> RESUME[回到上次步驟]
     A -- 否 --> S1
     RESUME --> S1
-    S1[1 選擇學年度與學期] --> S2[2 教師設定<br/>勾選參與老師、每週最低/最高節數、<br/>不可排時段、指派導師]
+    S1[1 選擇學年度與學期] --> S2[2 教師設定<br/>勾選參與老師、每週最低/最高節數、<br/>不可排時段、指派導師、鐘點教師]
     S2 --> S3[3 年級與可排節次]
-    S3 --> S4[4 科目需求<br/>每週節數、連堂樣式、指定老師、<br/>指定教室、固定時段]
+    S3 --> S4[4 科目需求<br/>每週節數、連堂樣式、指定老師、<br/>指定教室、固定時段；<br/>批次指定老師、Excel 匯入任課分配]
     S4 --> S5[5 共同排課<br/>合併多班同一科]
     S5 --> S6[6 確認並排課]
     S6 --> PF{排課前檢查通過?}
@@ -1040,7 +1046,7 @@ flowchart TD
     DONE -- 否 --> PICK
     DONE -- 是 --> VAL[用 H1–H15 整份驗證]
     VAL --> HR[導師規則：減少跨班節數]
-    HR --> OPT[爬山法最佳化 S1 – S6]
+    HR --> OPT[爬山法＋模擬退火最佳化 S1 – S6]
     OPT --> SAVE[寫入課表] --> E2([結束，成功])
     PICK -. 超過 90 秒 .-> TO[TIMEOUT 失敗] --> E
 ```
@@ -1229,10 +1235,10 @@ erDiagram
 | `time_slots` | 時段 | id, school_id, weekday, period, label, is_teaching_period | 建立學校時自動產生 |
 | `grade_subject_requirements` | 學校層級年級科目節數 | grade_id, subject_id, weekly_periods | 精靈自動帶入 |
 | `schedule_versions` | 排課紀錄 | version_number, status, is_published, copied_from_number, editing_source_id, note | status CHECK；每學期最多一筆 is_published |
-| `semester_teachers` | 紀錄的參與教師 | schedule_version_id, teacher_id, min/max_weekly_periods, homeroom_class_id | 一位老師最多導一班 |
+| `semester_teachers` | 紀錄的參與教師 | schedule_version_id, teacher_id, min/max_weekly_periods, homeroom_class_id, is_hourly | 一位老師最多導一班；is_hourly = 鐘點教師（S4–S6） |
 | `semester_teacher_unavailabilities` | 不可排時段 | semester_teacher_id, time_slot_id | 存在即不可排（稀疏表示） |
 | `semester_grade_time_slots` | 年級可排節次 | schedule_version_id, grade_id, time_slot_id | H13 |
-| `class_subject_requirements` | 班級科目需求 | class_id, subject_id, weekly_periods, lesson_pattern, required_teacher_id, required_room_id | weekly_periods 1–6；連堂最多 5 組 |
+| `class_subject_requirements` | 班級科目需求 | class_id, subject_id, weekly_periods, lesson_pattern, required_teacher_id, required_room_id | weekly_periods 1–6；連堂最多 5 組；指定老師須為該紀錄的參與教師 |
 | `lessons` | 課程實例 | class_subject_requirement_id, sequence_number, fixed_time_slot_id, block_no, block_seq | 3 節課 = 3 筆 |
 | `combined_lessons` / `_members` | 共同排課 | merged_count, block_nos, room_id | H14 |
 | `schedules` | 排課結果 | schedule_version_id, lesson_id, teacher_id, time_slot_id, room_id | 同紀錄同課程唯一 |
@@ -1297,7 +1303,7 @@ flowchart TB
 | 1 | Greedy + MRV | 依候選最少排序，選第一個合法候選，不回頭 | 保留作對照 |
 | 2 | Backtracking | 卡住時撤回前一個選擇；有 `max_backtrack_steps` 與 timeout | 保留作對照 |
 | 3 | **Forward Checking + Luby Restart** | 每步重新挑候選最少的單位；放下後刪除其他單位不能用的候選；空位計數（含連堂各段的可用天數）；撤回太多次依 Luby 數列重新開始；seed 決定順序 | **目前使用** |
-| 後處理 | Hill Climbing | 移動或對調排課單位，只接受分數提高且仍合法的步驟 | S1–S6 |
+| 後處理 | Hill Climbing → Simulated Annealing → Hill Climbing | 移動或對調排課單位，每一步都必須仍合法；爬山只接受分數提高，退火依溫度以一定機率接受變差的步驟以跳出局部最佳，最後回到看過最好的課表；依 seed 可重現，自動排課給 30 秒 | S1–S6 |
 
 **為什麼換成前向檢查？** 實例：六班、每班時段全滿的學期，Backtracking 放寬到 20 萬次回溯仍排不出來——錯誤往往是很早的選擇，只撤回最近幾步永遠修不到；前向檢查提早發現死路，加上重新開始跳出壞的開頭。
 
@@ -1328,6 +1334,7 @@ flowchart TB
 | 課表 | `/timetable` | — | ✔（可編輯） | ✔（唯讀、已發布） |
 | 帳號管理 | `/users` | ✔ | ✔（本校老師） | — |
 | 學校管理 | `/schools` | ✔ | — | — |
+| 個人資料 | `/profile` | ✔ | ✔ | ✔ |
 
 ### 10.2 可用的截圖（`docs/images/`）
 
@@ -1380,6 +1387,10 @@ flowchart TB
 | POST | `/publish`、`/unpublish` | 發布、取消發布 |
 | POST | `/copy`、`/copy-settings` | 複製課表、複製設定 |
 | PUT/GET | `/teachers`、`/grades/{grade_id}/time-slots` | 精靈設定 |
+| POST | `/assignment-import/preview` | 上傳任課分配 `.xlsx`，逐列比對預覽（不寫入） |
+| GET | `/assignment-import/template` | 下載任課分配範本 |
+
+科目需求的批次端點（`/api/v1/class-subject-requirements/...`，單一交易、逐筆照單筆規則驗證）：`PATCH /lesson-patterns`（複製連堂設定）、`PATCH /required-rooms`（複製教室設定）、`PATCH /required-teachers`（批次指定老師與 Excel 匯入共用）。
 
 **HTTP 狀態碼慣例**：201 建立、204 刪除、401 未登入、403 權限不足、404 不存在（含跨校）、409 衝突（重複、被參照、已排課、已發布）、422 驗證失敗 / 無效參照 / 排課失敗原因。
 
@@ -1419,24 +1430,26 @@ flowchart TB
 
 | 層級 | 工具 | 範圍 | 數量* |
 |---|---|---|---|
-| 單元測試：排課引擎 | pytest | Constraint H1–H15、連堂、固定時段、前向檢查、Greedy/Backtracking、靜態檢查、Soft Constraints、導師規則；**不需資料庫** | 224 |
-| 整合測試：API | pytest + FastAPI TestClient + 真實 PostgreSQL 測試庫 | CRUD、排課 API、手動調整、紀錄與發布、權限與學校隔離、衝突檢查 | 943 |
-| 前端單元測試 | Vitest | 純函式規則：失敗診斷句子、衝突比對、拖放規則、候選格、設計 token 對比… | 560 |
-| **合計** | | | **1,727** |
+| 單元測試：排課引擎 | pytest | Constraint H1–H15、連堂、固定時段、前向檢查、Greedy/Backtracking、靜態檢查、Soft Constraints（含模擬退火）、導師規則；**不需資料庫** | 257 |
+| 整合測試：API | pytest + FastAPI TestClient + 真實 PostgreSQL 測試庫 | CRUD、排課 API、手動調整、紀錄與發布、權限與學校隔離、衝突檢查、任課分配匯入 | 1,023 |
+| 前端單元測試 | Vitest | 純函式規則：失敗診斷句子、衝突比對、拖放規則、候選格、設計 token 對比、批次指定與匯入… | 583 |
+| **合計** | | | **1,863** |
 
-\* 數量為 2026-11-13 以 `pytest --collect-only` 與 `npx vitest run` 重新統計；共 75 個後端測試檔、55 個前端測試檔。
+\* 數量為 2026-12-01 以 `pytest --collect-only` 與 `npx vitest run` 重新統計；共 85 個後端測試檔、59 個前端測試檔。
 
 ### 13.2 API 整合測試分布
 
 | 類別 | 數量 |
 |---|---|
-| 排課設定與需求 | 200 |
-| 手動調整 | 201 |
-| 排課紀錄 | 152 |
-| 學校資料 | 147 |
-| 帳號與權限 | 124 |
+| 排課設定與需求（含任課分配匯入 47） | 286 |
+| 手動調整 | 213 |
+| 排課紀錄 | 140 |
+| 學校資料 | 146 |
+| 帳號與權限 | 130 |
 | 檢查衝突 | 65 |
-| 自動排課 | 54 |
+| 自動排課 | 43 |
+
+（2026-12-01 依測試檔重新歸類，與 11-13 的分法略有不同。）
 
 ### 13.3 AGENTS.md 要求的排課測試案例覆蓋
 
@@ -1451,7 +1464,8 @@ flowchart TB
 
 ### 13.4 測試結果
 
-- 2026-11-13 完整執行：後端 1,167 個全數通過（引擎 224 個約 17 秒、API 943 個約 22 分鐘）；前端 557 個通過、3 個失敗（`utils/homeCards.test.ts` 仍預期首頁卡片顯示「最近一筆」狀態，但 11/10 已簡化為只顯示筆數，測試尚未更新）。
+- 2026-12-01 執行：引擎 257 個全數通過（約 10 秒）、前端 583 個全數通過；API 1,023 個該次未重新執行（2026-11-30 後端完整執行 1,272 個全數通過）。
+- 2026-11-13 完整執行：後端 1,167 個全數通過（引擎 224 個約 17 秒、API 943 個約 22 分鐘）；當時前端有 3 個測試因首頁卡片改版未同步而失敗，之後已修正。
 - CI：每次 push 到 `main` 與每個 PR 自動執行後端測試、`alembic upgrade head`、前端 lint / test / build。
 - 回歸測試原則：修 bug → 先加會失敗的測試 → 修正 → 測試通過（除錯案例見 `SYSTEM_DESIGN.md` 第 8 節，共 8 個）。
 
@@ -1463,8 +1477,9 @@ flowchart TB
 |---|---|
 | 一鍵啟動 | `docker compose --profile full up --build -d` → `http://localhost:5173` |
 | 只啟動資料庫（本機開發） | `docker compose up -d`，後端 venv + uvicorn、前端 `npm run dev` |
-| 資料庫遷移 | `alembic upgrade head`（25 個 migration） |
+| 資料庫遷移 | `alembic upgrade head`（27 個 migration） |
 | 示範資料 | `python scripts/seed_test_data.py [--run]`：建立示範國小、10 位老師、6 個班級 |
+| 大型國小與基準測試 | `python scripts/seed_large_school.py [--run]`：41 班大型國小；`python scripts/benchmark_scheduler.py --version-id <id>`：多 seed 重跑排課引擎、統計成功率與分數（不寫入資料庫） |
 | CI | `.github/workflows/ci.yml`：PostgreSQL 16 service、Python 3.13、pytest、遷移驗證、前端 build |
 | 版本控制 | Git + GitHub；功能分支開發（如 `feature/refactor`），commit 由開發者決定 |
 
@@ -1474,23 +1489,23 @@ flowchart TB
 
 | 指標 | 數值 |
 |---|---|
-| 開發期間 | 2026-09-10 ～ 2026-11-12 |
-| Git commits | 141 |
-| 後端程式（`backend/app`） | 約 13,600 行 Python（18 routers、40 services、17 models） |
-| 排課引擎（`scheduling_engine`） | 約 5,200 行 Python（18 constraints、5 algorithms） |
-| 前端（`frontend/src`） | 約 29,800 行 TypeScript/TSX（10 頁面、19 API 模組、18 hooks） |
-| 測試程式（`tests`） | 約 21,200 行 |
-| 自動化測試 | 1,727 個（後端 1,167、前端 560） |
-| Alembic migrations | 25 |
-| Hard / Soft Constraints | 14 條 Hard（H10 不實作）+ 連堂/固定時段/導師規則；3 條 Soft |
-| 架構決策紀錄 | 48+ 項（`SYSTEM_DESIGN.md` 第 7 節） |
+| 開發期間 | 2026-09-10 ～ 2026-12-01 |
+| Git commits | 166 |
+| 後端程式（`backend/app`） | 約 14,700 行 Python（20 routers、46 services、17 models） |
+| 排課引擎（`scheduling_engine`） | 約 5,700 行 Python（18 constraints、5 algorithms） |
+| 前端（`frontend/src`） | 約 30,800 行 TypeScript/TSX（11 頁面、21 API 模組、18 hooks） |
+| 測試程式（`tests`） | 約 23,300 行 |
+| 自動化測試 | 1,863 個（後端 1,280、前端 583） |
+| Alembic migrations | 27 |
+| Hard / Soft Constraints | 14 條 Hard（H10 不實作）+ 連堂/固定時段/導師規則；6 條 Soft（S1–S6） |
+| 架構決策紀錄 | 61 項（`SYSTEM_DESIGN.md` 第 7 節） |
 
 ### 技術棧
 
 | 層 | 技術 |
 |---|---|
 | 前端 | React 19、TypeScript 6、Vite 8、React Router 7、axios、Tailwind CSS 4、Vitest、oxlint |
-| 後端 | Python 3.13、FastAPI、Pydantic 2、SQLAlchemy 2、Alembic、psycopg 3、python-jose（JWT）、passlib/bcrypt |
+| 後端 | Python 3.13、FastAPI、Pydantic 2、SQLAlchemy 2、Alembic、psycopg 3、python-jose（JWT）、passlib/bcrypt、openpyxl（Excel 匯入） |
 | 資料庫 | PostgreSQL 16 |
 | 測試 | pytest、pytest-cov、Vitest |
 | 基礎設施 | Docker、Docker Compose、Nginx、GitHub Actions |
@@ -1505,6 +1520,7 @@ flowchart TB
 | 排課規則 | Soft Constraint 以科目名稱判定 | 科目加「類別」欄位 |
 | 排課規則 | 已實作 S1–S6，分數未顯示 | 實作 S7–S10（同科目分散、避免過多連堂、第一節偏好、班級每日平均）並顯示分數 |
 | 排課規則 | 最低每週節數只警告 | 納入最佳化 |
+| 資料匯入 | 任課分配匯入只指定老師（只收 `.xlsx`，教師、班級須已存在） | 匯入教師帳號；匯出到國教署人力資源網 |
 | 手動調整 | 衝突不阻擋、儲存後無復原 | Undo/Redo、版本差異比較 |
 | 手動調整 | 換教師一次一門課 | 批次換人 |
 | 權限 | 一般老師看全校課表，無「只看自己」預設 | 個人課表預設篩選 |
@@ -1524,7 +1540,7 @@ flowchart TB
 2. **可解釋**：排不出來時說明原因與建議，而不是一句「失敗」。
 3. **架構清楚**：排課引擎完全獨立於 Web 框架與資料庫，可單獨測試。
 4. **流程完整**：資料管理 → 精靈設定 → 自動排課 → 手動微調 → 版本管理 → 發布。
-5. **品質保證**：1,727 個自動化測試、CI、Docker 一鍵部署。
+5. **品質保證**：1,863 個自動化測試、CI、Docker 一鍵部署。
 
 ### 17.2 30 秒電梯簡報
 
@@ -1542,7 +1558,7 @@ flowchart TB
 | 已發布課表怎麼修改？      | 不能直接改；手動編輯會建立暫存副本，儲存時另存成新紀錄，再重新發布                                       |
 | 資料怎麼在學校之間隔離？    | 每個查詢依登入者學校過濾，跨校一律當作不存在                                                  |
 | 前端驗證夠嗎？         | 前端只為 UX；後端是最終權威，拖曳、手動調整、發布都由後端再驗證                                       |
-| 排課要多久？          | 上限 90 秒；示範國小（6 班）通常數秒內完成（可現場 Demo）                                      |
+| 排課要多久？          | 搜尋上限 90 秒、軟性最佳化最多 30 秒；示範國小（6 班）通常數秒內完成（可現場 Demo）；41 班大型國小以 `scripts/benchmark_scheduler.py` 做多 seed 基準測試 |
 | 最大的技術挑戰？        | Backtracking 在班級時段全滿時排不出來 → 改用前向檢查 + Luby 重新開始；以及讓失敗原因能歸咎到具體的課          |
 
 ### 17.4 參考文件
