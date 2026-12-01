@@ -30,7 +30,7 @@
 
 ## 快速開始
 
-需要 Docker Desktop 與 Python 3.13（用來灌入示範資料）。
+需安裝 Docker Desktop 與 Python 3.13
 
 ```bash
 cp .env.example .env                           # 填入資料庫帳密與 SECRET_KEY
