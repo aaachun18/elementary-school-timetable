@@ -290,7 +290,7 @@ Hard Constraint violation：
 
 ## Soft Constraints
 
-已實作（`scheduling_engine/algorithms/preferred_periods.py`，排出合法課表後以爬山法最佳化，每項權重相同）：
+已實作（`scheduling_engine/algorithms/preferred_periods.py`，排出合法課表後以爬山法＋模擬退火最佳化，每項權重相同）：
 
 S1 Preferred Periods：國語文、數學盡量排在每天第 1–2 節
 S2 Avoided Periods：體育避開每天第 1、4、5 節（第 5 節是午休後第一節）

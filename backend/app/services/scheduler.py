@@ -784,6 +784,9 @@ def run_scheduler(
             avoided_subject_ids=soft.avoided,
             activity_subject_ids=soft.activity,
             teacher_day_rules=teacher_day_rules(db, schedule_version, resources),
+            # The same seed as the search: the same settings and seed give
+            # the same timetable again, optimization included.
+            seed=result.seed,
         )
         result.state.assignments = preferred_periods.assignments
         # Task 81: never write a schedule that moved a fixed Lesson. Cannot

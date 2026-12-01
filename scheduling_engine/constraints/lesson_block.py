@@ -49,6 +49,13 @@ class LessonBlockConstraint(BaseConstraint):
         time_slots: list[TimeSlotInfo],
     ) -> None:
         self._blocks = lesson_blocks
+        # (requirement, block_no) -> how many lessons the block has. Built
+        # once here: explain_violations() runs for every candidate the
+        # search and the soft constraint step check.
+        self._size_of = {
+            (block.class_subject_requirement_id, block.block_no): len(block.lesson_ids)
+            for block in lesson_blocks
+        }
         self._block_of: dict[int, tuple[LessonBlock, int]] = {}
         for block in lesson_blocks:
             for index, lesson_id in enumerate(block.lesson_ids):
@@ -123,12 +130,8 @@ class LessonBlockConstraint(BaseConstraint):
         violations: list[ConstraintViolation] = []
         # requirement -> weekday -> block_no -> that block's lessons that day
         by_day: dict[int, dict[int, dict[int, list[LessonAssignment]]]] = {}
-        size_of = {
-            (block.class_subject_requirement_id, block.block_no): len(block.lesson_ids)
-            for block in self._blocks
-        }
         for (requirement_id, block_no), members in sorted(placed.items()):
-            if not self.is_consecutive(members, size_of[(requirement_id, block_no)]):
+            if not self.is_consecutive(members, self._size_of[(requirement_id, block_no)]):
                 key = self.identity_key(self.NOT_CONSECUTIVE, requirement_id, [block_no])
                 for _, assignment in members:
                     violations.append(

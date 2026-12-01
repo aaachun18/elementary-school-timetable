@@ -37,9 +37,11 @@ is satisfied first, then -- school-wide -- the total score is raised as far
 as the method below gets it; higher is better. Every preference weighs the
 same (one lesson, period or day: one point).
 
-Method: hill climbing with two kinds of step, applied to one scheduling unit
-(a single lesson, or a whole lesson block -- algorithms/blocks.py) that
-could score more somewhere else:
+Method: hill climbing, then simulated annealing, then hill climbing again
+(2026-11-30: hill climbing alone stopped in a dead end -- on a 41-class
+school more time raised the score no further). Every phase takes the same
+two kinds of step, applied to one scheduling unit (a single lesson, or a
+whole lesson block -- algorithms/blocks.py):
 
 - move: the unit goes to a target (one slot, or a window of consecutive
   slots for a block) that its class has free;
@@ -47,27 +49,41 @@ could score more somewhere else:
   unit -- a single lesson for a single lesson, or one block for a block of
   the same size, or as many single lessons as the block is long.
 
-Every unit keeps its teacher and room; only time slots change. Units are
-tried where they would score more themselves (S1-S3), and -- with
-TeacherDayRules -- every unit of a teacher whose days cost points anywhere
-they fit. A step is taken only when it raises the total score of the
-lessons it moves plus the teacher-day score of every teacher teaching one of
-them, keeps
-every real-time hard constraint (the same ones the search checks: H1-H6,
-H8, H9, H11-H15 and the block rules) satisfied for the whole timetable, and
-doesn't put more of a requirement's separate (non-block) lessons on one day
-than it already had -- so the spread across the week never gets worse.
+Every unit keeps its teacher and room; only time slots change. A step's
+gain is the score change of the lessons it moves plus the teacher-day score
+change of every teacher teaching one of them (nothing else's score depends
+on it). Any step taken keeps every real-time hard constraint (the same ones
+the search checks: H1-H6, H8, H9, H11-H15 and the block rules) satisfied
+for the whole timetable, and doesn't put more of a requirement's separate
+(non-block) lessons on one day than it had at the start -- so the spread
+across the week never gets worse. Legality is checked on the lessons
+sharing a class, teacher, room or requirement with a moved lesson, which
+decides it for the whole timetable; the finished timetable is checked whole
+once more (a violation there is an engine bug, raised).
+
+- Hill climbing: units are tried where they would score more themselves
+  (S1-S3), and -- with TeacherDayRules -- every unit of a teacher whose days
+  cost points anywhere they fit; a step is taken only when its gain is
+  positive, until none is left.
+- Simulated annealing: random steps (seeded), taken when legal and either
+  no worse or -- with probability exp(gain / temperature), the temperature
+  falling over the moves -- worse, so the timetable can leave the hill
+  climbing's dead end. It ends on the best timetable it saw, never worse
+  than where it started, and hill climbing runs once more from there.
+
 Fixed lessons (a fixed time slot) and the lessons of a combined lesson
-(共同排課, several classes at once) never move. Steps are tried in a fixed
-order, so the same input always gives the same result; max_checks /
-timeout_seconds bound the work.
+(共同排課, several classes at once) never move. The same input and seed
+give the same result (as long as timeout_seconds doesn't cut the work
+short); max_checks / timeout_seconds bound the work.
 
 Pure: no database, no FastAPI (AGENTS.md section 4).
 """
 
+import math
+import random
 import time
 from collections import defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from itertools import chain
 
@@ -92,8 +108,20 @@ AVOIDED_TEACHING_PERIODS = (1, 4, 5)
 # how far apart their fullest and emptiest teaching days may be for free.
 DAILY_PERIOD_LIMIT = 5
 MAX_DAY_SPREAD = 2
-DEFAULT_MAX_CHECKS = 20000
+# Legality checks (all phases together) and seconds the optimization may
+# use at most.
+DEFAULT_MAX_CHECKS = 500_000
 DEFAULT_TIMEOUT_SECONDS = 15.0
+# Simulated annealing: random steps tried per movable unit, and the
+# temperature at the first and the last of them. At 1.0 a step costing one
+# point is taken about 4 times in 10; at 0.05 practically never (2026-11-30:
+# 1.0 scored higher than 2.0 on the 41-class school).
+ANNEALING_MOVES_PER_UNIT = 100
+ANNEALING_START_TEMPERATURE = 1.0
+ANNEALING_END_TEMPERATURE = 0.05
+# The share of the time left after the first hill climbing that annealing
+# may use; the rest is the final hill climbing's.
+ANNEALING_TIME_SHARE = 0.85
 
 
 @dataclass(frozen=True)
@@ -166,14 +194,24 @@ def teacher_day_penalty(
         if slot_id is not None and slot_id in position_of_slot:
             day, index = position_of_slot[slot_id]
             positions_by_day[day].add(index)
-    if not positions_by_day:
+    return penalty_of_teaching_days(teacher_id, positions_by_day.values(), rules)
+
+
+def penalty_of_teaching_days(
+    teacher_id: int, positions_by_day: Iterable[Collection[int]], rules: TeacherDayRules
+) -> TeacherDayPenalty:
+    """S4-S6 for one teacher from the periods they teach on each day they
+    teach (each day: its teaching period indexes, no repeats; days without a
+    period are left out)."""
+    days = [indexes for indexes in positions_by_day if indexes]
+    if not days:
         return TeacherDayPenalty()
-    counts = [len(indexes) for indexes in positions_by_day.values()]
+    counts = [len(indexes) for indexes in days]
 
     gaps = 0
     if teacher_id not in rules.homeroom_teacher_ids:
         gaps = sum(
-            max(indexes) - min(indexes) + 1 - len(indexes) for indexes in positions_by_day.values()
+            max(indexes) - min(indexes) + 1 - len(indexes) for indexes in days
         )
     if teacher_id in rules.hourly_teacher_ids:
         return TeacherDayPenalty(gap_periods=gaps, extra_hourly_days=len(counts) - 1)
@@ -240,6 +278,10 @@ class PreferredPeriodsResult:
     activity_in_last_periods: int = 0
     last_period_count: int = 0
     teacher_days: TeacherDayPenalty = field(default_factory=TeacherDayPenalty)
+    # Simulated annealing: random steps tried, and how often one of them
+    # led to a timetable better than any seen before.
+    annealing_moves: int = 0
+    annealing_improvements: int = 0
 
 
 def _teaching_slots_by_day(resources: SchedulingResources) -> dict[int, list[int]]:
@@ -350,6 +392,7 @@ class _Optimizer:
         max_checks: int,
         timeout_seconds: float,
         teacher_day_rules: TeacherDayRules | None = None,
+        seed: int = 0,
     ) -> None:
         self.resources = resources
         self.scorer = scorer
@@ -358,6 +401,7 @@ class _Optimizer:
         self.max_checks = max_checks
         self.deadline = time.monotonic() + timeout_seconds
         self.checks_used = 0
+        self.rng = random.Random(seed)
         self.constraints = [
             *build_real_time_constraints(resources, include_teacher_workload=True),
             *block_constraints(resources),
@@ -367,13 +411,23 @@ class _Optimizer:
         } | set(joint_keys(resources.combined_lessons))
         # lesson_id -> its current assignment (the timetable being improved).
         self.placed = {assignment.lesson_id: assignment for assignment in assignments}
-        self.order = [assignment.lesson_id for assignment in assignments]
-        # teacher -> every lesson they teach (fixed and combined ones too:
-        # those never move, but they fill the teacher's days).
+        # Who shares what with a lesson (fixed and combined lessons too:
+        # those never move, but they fill the teacher's days and the class's,
+        # teacher's and room's time slots). A step's legality depends only
+        # on the lessons sharing a class, teacher, room or requirement with
+        # a lesson it moves (_neighbourhood()).
         self.lessons_of_teacher: dict[int, list[int]] = defaultdict(list)
+        self.lessons_of_class: dict[int, list[int]] = defaultdict(list)
+        self.lessons_of_room: dict[int, list[int]] = defaultdict(list)
+        self.lessons_of_requirement: dict[int, list[int]] = defaultdict(list)
         for assignment in assignments:
+            lesson_id = assignment.lesson_id
             if assignment.teacher_id is not None:
-                self.lessons_of_teacher[assignment.teacher_id].append(assignment.lesson_id)
+                self.lessons_of_teacher[assignment.teacher_id].append(lesson_id)
+            self.lessons_of_class[assignment.class_id].append(lesson_id)
+            if assignment.room_id is not None:
+                self.lessons_of_room[assignment.room_id].append(lesson_id)
+            self.lessons_of_requirement[assignment.class_subject_requirement_id].append(lesson_id)
         # (class, slot) -> the lessons there, kept in step with `placed`.
         self.at: dict[tuple[int, int | None], set[int]] = defaultdict(set)
         for assignment in assignments:
@@ -386,6 +440,7 @@ class _Optimizer:
             if all(lesson.lesson_id in self.placed for lesson in unit.lessons)
         ]
         self.unit_of = {lesson_id: unit for unit in self.units for lesson_id in unit}
+        self.movable_units = [unit for unit in self.units if self.is_movable(unit)]
         self.blocked_lesson_ids = {
             lesson_id for block in resources.lesson_blocks for lesson_id in block.lesson_ids
         }
@@ -398,28 +453,50 @@ class _Optimizer:
         }
         # The spread guard's ceiling: each requirement's most separate
         # lessons on one day in the starting timetable.
-        self.day_limit = self._separate_lessons_per_day(self.placed)
+        self.day_limit = {
+            requirement_id: self._separate_lessons_on_one_day(requirement_id, {})
+            for requirement_id in self.lessons_of_requirement
+        }
+        # teacher -> their S4-S6 penalty in the current timetable (filled on
+        # demand, dropped when a step moves one of their lessons).
+        self.penalty_now: dict[int, TeacherDayPenalty] = {}
+        # teacher -> weekday -> their teaching period indexes that day, in
+        # the current timetable (cached and dropped the same way).
+        self.days_now: dict[int, dict[int, frozenset[int]]] = {}
+        # Statistics of the annealing phase (see the module docstring).
+        self.annealing_moves = 0
+        self.annealing_improvements = 0
 
     # --- bookkeeping ---
 
     def out_of_budget(self) -> bool:
         return self.checks_used >= self.max_checks or time.monotonic() > self.deadline
 
-    def _separate_lessons_per_day(self, placed: dict[int, LessonAssignment]) -> dict[int, int]:
-        """requirement -> its most non-block lessons on any one day."""
-        counts: dict[tuple[int, int], int] = {}
-        for assignment in placed.values():
-            if assignment.lesson_id in self.blocked_lesson_ids or assignment.time_slot_id is None:
+    def slot_after(self, lesson_id: int, changes: dict[int, int]) -> int | None:
+        """The lesson's time slot once `changes` (lesson -> new slot) apply."""
+        if lesson_id in changes:
+            return changes[lesson_id]
+        return self.placed[lesson_id].time_slot_id
+
+    def _separate_lessons_on_one_day(self, requirement_id: int, changes: dict[int, int]) -> int:
+        """The requirement's most non-block lessons on any one day, once
+        `changes` apply."""
+        per_day: dict[int, int] = defaultdict(int)
+        for lesson_id in self.lessons_of_requirement[requirement_id]:
+            slot_id = self.slot_after(lesson_id, changes)
+            if lesson_id in self.blocked_lesson_ids or slot_id is None:
                 continue
-            key = (
-                assignment.class_subject_requirement_id,
-                self.weekday_of.get(assignment.time_slot_id, -1),
-            )
-            counts[key] = counts.get(key, 0) + 1
-        most: dict[int, int] = {}
-        for (requirement_id, _), count in counts.items():
-            most[requirement_id] = max(most.get(requirement_id, 0), count)
-        return most
+            per_day[self.weekday_of.get(slot_id, -1)] += 1
+        return max(per_day.values(), default=0)
+
+    def keeps_spread(self, changes: dict[int, int]) -> bool:
+        """The spread guard: no requirement gets more separate lessons on
+        one day than it had in the starting timetable."""
+        requirement_ids = {self.placed[lesson_id].class_subject_requirement_id for lesson_id in changes}
+        return all(
+            self._separate_lessons_on_one_day(requirement_id, changes) <= self.day_limit[requirement_id]
+            for requirement_id in requirement_ids
+        )
 
     def teachers_of(self, lesson_ids: Iterable[int]) -> set[int]:
         teacher_ids: set[int] = set()
@@ -429,19 +506,53 @@ class _Optimizer:
                 teacher_ids.add(teacher_id)
         return teacher_ids
 
-    def teacher_penalty(self, teacher_id: int, placed: dict[int, LessonAssignment]) -> TeacherDayPenalty:
+    def teacher_penalty(self, teacher_id: int, changes: dict[int, int] | None = None) -> TeacherDayPenalty:
+        """The teacher's S4-S6 penalty now (changes None) -- cached until a
+        step moves one of their lessons -- or once `changes` apply."""
         if self.teacher_day_rules is None:
             return TeacherDayPenalty()
-        return teacher_day_penalty(
-            teacher_id,
-            (placed[lesson_id].time_slot_id for lesson_id in self.lessons_of_teacher[teacher_id]),
-            self.teacher_day_rules,
-            self.slot_positions,
-        )
+        if changes is None:
+            if teacher_id not in self.penalty_now:
+                self.penalty_now[teacher_id] = penalty_of_teaching_days(
+                    teacher_id, self._teaching_days(teacher_id).values(), self.teacher_day_rules
+                )
+            return self.penalty_now[teacher_id]
+        # Only the days a moved lesson of the teacher leaves or enters change:
+        # recount just those (a period counts while any lesson is in it -- a
+        # 合併節 taught to several classes at once is one period).
+        days = dict(self._teaching_days(teacher_id))
+        touched: set[int] = set()
+        for lesson_id in changes:
+            if self.placed[lesson_id].teacher_id != teacher_id:
+                continue
+            for slot_id in (self.placed[lesson_id].time_slot_id, changes[lesson_id]):
+                if slot_id in self.slot_positions:
+                    touched.add(self.slot_positions[slot_id][0])
+        for day in touched:
+            days[day] = frozenset(
+                self.slot_positions[slot_id][1]
+                for lesson_id in self.lessons_of_teacher[teacher_id]
+                if (slot_id := self.slot_after(lesson_id, changes)) in self.slot_positions
+                and self.slot_positions[slot_id][0] == day
+            )
+        return penalty_of_teaching_days(teacher_id, days.values(), self.teacher_day_rules)
 
-    def teacher_score(self, teacher_ids: set[int], placed: dict[int, LessonAssignment]) -> int:
+    def _teaching_days(self, teacher_id: int) -> dict[int, frozenset[int]]:
+        """weekday -> the teacher's teaching period indexes that day, now
+        (cached like penalty_now)."""
+        if teacher_id not in self.days_now:
+            days: dict[int, set[int]] = defaultdict(set)
+            for lesson_id in self.lessons_of_teacher[teacher_id]:
+                slot_id = self.placed[lesson_id].time_slot_id
+                if slot_id in self.slot_positions:
+                    day, index = self.slot_positions[slot_id]
+                    days[day].add(index)
+            self.days_now[teacher_id] = {day: frozenset(indexes) for day, indexes in days.items()}
+        return self.days_now[teacher_id]
+
+    def teacher_score(self, teacher_ids: set[int], changes: dict[int, int] | None = None) -> int:
         """S4-S6 of these teachers (a penalty, so <= 0)."""
-        return -sum(self.teacher_penalty(teacher_id, placed).total for teacher_id in teacher_ids)
+        return -sum(self.teacher_penalty(teacher_id, changes).total for teacher_id in teacher_ids)
 
     def slots_of(self, unit: tuple[int, ...]) -> tuple[int, ...]:
         return tuple(self.placed[lesson_id].time_slot_id for lesson_id in unit)  # type: ignore[misc]
@@ -463,6 +574,11 @@ class _Optimizer:
         if size not in self.windows_by_size:
             self.windows_by_size[size] = block_windows(size, self.resources)
         return self.windows_by_size[size]
+
+    def total_score(self) -> int:
+        """The whole timetable's soft score (higher is better)."""
+        lessons = self.placed.values()
+        return self.scorer.total(list(lessons)) + self.teacher_score(set(self.lessons_of_teacher))
 
     # --- candidate steps ---
 
@@ -514,43 +630,76 @@ class _Optimizer:
             return changes
         return None
 
-    def try_step(self, changes: dict[int, int]) -> bool:
-        """Applies the step if it raises the score of the lessons it moves
-        plus the teacher-day score of their teachers, and keeps the
-        timetable legal (and the spread no worse); returns whether it did."""
-        candidate = dict(self.placed)
-        for lesson_id, slot_id in changes.items():
-            candidate[lesson_id] = replace(candidate[lesson_id], time_slot_id=slot_id)
+    def gain_of(self, changes: dict[int, int]) -> int:
+        """How much the whole timetable's score changes with the step: the
+        lessons it moves plus the teacher-day score of their teachers --
+        nothing else's score depends on it."""
         teacher_ids = self.teachers_of(changes) if self.teacher_day_rules is not None else set()
         before = sum(
             self.scorer.lesson_score(self.placed[lesson_id], self.placed[lesson_id].time_slot_id)
             for lesson_id in changes
-        ) + self.teacher_score(teacher_ids, self.placed)
+        ) + self.teacher_score(teacher_ids)
         after = sum(
             self.scorer.lesson_score(self.placed[lesson_id], slot_id)
             for lesson_id, slot_id in changes.items()
-        ) + self.teacher_score(teacher_ids, candidate)
-        if after <= before:
-            return False
-        spread = self._separate_lessons_per_day(candidate)
-        if any(count > self.day_limit.get(requirement_id, 0) for requirement_id, count in spread.items()):
+        ) + self.teacher_score(teacher_ids, changes)
+        return after - before
+
+    def _neighbourhood(self, changes: dict[int, int]) -> list[LessonAssignment]:
+        """Every lesson sharing a class, teacher, room or requirement with a
+        lesson the step moves, as it would be after the step. Every hard
+        constraint the optimizer checks (H1-H6, H8, H9, H11-H15, the block
+        rules) is about one lesson or about lessons sharing one of these,
+        and the timetable is legal before the step -- so the step is legal
+        exactly when these lessons are."""
+        lesson_ids: set[int] = set()
+        for lesson_id in changes:
+            assignment = self.placed[lesson_id]
+            lesson_ids.update(self.lessons_of_class[assignment.class_id])
+            lesson_ids.update(self.lessons_of_requirement[assignment.class_subject_requirement_id])
+            if assignment.teacher_id is not None:
+                lesson_ids.update(self.lessons_of_teacher[assignment.teacher_id])
+            if assignment.room_id is not None:
+                lesson_ids.update(self.lessons_of_room[assignment.room_id])
+        return [
+            replace(self.placed[lesson_id], time_slot_id=changes[lesson_id])
+            if lesson_id in changes
+            else self.placed[lesson_id]
+            for lesson_id in sorted(lesson_ids)
+        ]
+
+    def is_legal(self, changes: dict[int, int]) -> bool:
+        """The step keeps the spread and every real-time hard constraint.
+        Counts as one check (max_checks)."""
+        if not self.keeps_spread(changes):
             return False
         self.checks_used += 1
-        ordered = [candidate[lesson_id] for lesson_id in self.order]
-        if not all(constraint.validate(ordered) for constraint in self.constraints):
-            return False
-        for lesson_id in changes:
+        affected = self._neighbourhood(changes)
+        return all(constraint.validate(affected) for constraint in self.constraints)
+
+    def apply(self, changes: dict[int, int]) -> None:
+        for teacher_id in self.teachers_of(changes):
+            self.penalty_now.pop(teacher_id, None)
+            self.days_now.pop(teacher_id, None)
+        for lesson_id, slot_id in changes.items():
             old = self.placed[lesson_id]
             self.at[(old.class_id, old.time_slot_id)].discard(lesson_id)
-            self.at[(old.class_id, candidate[lesson_id].time_slot_id)].add(lesson_id)
-        self.placed = candidate
+            self.at[(old.class_id, slot_id)].add(lesson_id)
+            self.placed[lesson_id] = replace(old, time_slot_id=slot_id)
+
+    def try_step(self, changes: dict[int, int]) -> bool:
+        """Applies the step if it raises the score and is legal (and keeps
+        the spread); returns whether it did."""
+        if self.gain_of(changes) <= 0 or not self.is_legal(changes):
+            return False
+        self.apply(changes)
         return True
 
     def improvable_units(self) -> Iterator[tuple[tuple[int, ...], list[tuple[int, ...]]]]:
         """Every movable unit of a concerned subject, with where it would
         score more."""
-        for unit in self.units:
-            if not self.is_movable(unit) or not self.is_concerned(unit):
+        for unit in self.movable_units:
+            if not self.is_concerned(unit):
                 continue
             targets = self.targets(unit)
             if targets:
@@ -566,15 +715,19 @@ class _Optimizer:
         costly = {
             teacher_id
             for teacher_id in sorted(self.lessons_of_teacher)
-            if self.teacher_penalty(teacher_id, self.placed).total > 0
+            if self.teacher_penalty(teacher_id).total > 0
         }
-        for unit in self.units:
-            if not self.is_movable(unit) or not self.teachers_of(unit) & costly:
+        for unit in self.movable_units:
+            if not self.teachers_of(unit) & costly:
                 continue
             current = self.slots_of(unit)
             yield unit, [window for window in self.windows(len(unit)) if window != current]
 
-    def run(self) -> int:
+    # --- the phases ---
+
+    def climb(self) -> int:
+        """Hill climbing: take improving steps until none is left (or the
+        budget is used up). Returns the steps taken."""
         steps = 0
         improved = True
         while improved and not self.out_of_budget():
@@ -592,6 +745,91 @@ class _Optimizer:
                         break
         return steps
 
+    def anneal(self, moves: int) -> None:
+        """Simulated annealing from the current timetable: `moves` random
+        steps (a random movable unit to a random place of its size), each
+        taken when legal and either no worse or -- with probability
+        exp(gain / temperature) -- worse, the temperature falling from
+        ANNEALING_START_TEMPERATURE to ANNEALING_END_TEMPERATURE. Worse and
+        equal steps let the timetable leave a hill climbing's dead end. Ends
+        on the best timetable seen (never worse than the start).
+
+        The temperature follows the share of the moves made -- or of the
+        annealing's time used, when that is further along: a run the time
+        limit would cut short still cools down (and finds its best) instead
+        of stopping while hot. Only then does the result depend on the
+        machine's speed; otherwise the same seed gives the same result."""
+        if not self.movable_units or moves <= 0:
+            return
+        started = time.monotonic()
+        # Leave ANNEALING_TIME_SHARE of the time left for annealing, the rest
+        # for the hill climbing after it.
+        time_available = max(0.0, (self.deadline - started) * ANNEALING_TIME_SHARE)
+        score = 0  # relative to the start
+        best_score = 0
+        best_slots = {lesson_id: assignment.time_slot_id for lesson_id, assignment in self.placed.items()}
+        ratio = ANNEALING_END_TEMPERATURE / ANNEALING_START_TEMPERATURE
+        for move in range(moves):
+            if self.out_of_budget():
+                break
+            elapsed_share = (time.monotonic() - started) / time_available if time_available > 0 else 1.0
+            progress = max(move / moves, elapsed_share)
+            if progress >= 1.0:
+                break
+            self.annealing_moves += 1
+            temperature = ANNEALING_START_TEMPERATURE * ratio**progress
+            unit = self.movable_units[self.rng.randrange(len(self.movable_units))]
+            places = self.windows(len(unit))
+            target = places[self.rng.randrange(len(places))]
+            if target == self.slots_of(unit):
+                continue
+            changes = self.step_for(unit, target)
+            if changes is None:
+                continue
+            gain = self.gain_of(changes)
+            if gain < 0 and self.rng.random() >= math.exp(gain / temperature):
+                continue
+            if not self.is_legal(changes):
+                continue
+            self.apply(changes)
+            score += gain
+            if score > best_score:
+                best_score = score
+                best_slots = {lesson_id: assignment.time_slot_id for lesson_id, assignment in self.placed.items()}
+                self.annealing_improvements += 1
+        self.apply(
+            {
+                lesson_id: slot_id  # type: ignore[misc]
+                for lesson_id, slot_id in best_slots.items()
+                if self.placed[lesson_id].time_slot_id != slot_id
+            }
+        )
+
+    def run(self, annealing_moves: int) -> int:
+        """Hill climbing, then annealing from its result, then hill climbing
+        again from the best timetable the annealing found. Returns the hill
+        climbing steps taken."""
+        steps = self.climb()
+        if annealing_moves > 0 and not self.out_of_budget():
+            self.anneal(annealing_moves)
+            steps += self.climb()
+        self.assert_legal()
+        return steps
+
+    def assert_legal(self) -> None:
+        """The whole timetable once more against every constraint the steps
+        were checked against: only lessons near a step were checked
+        (_neighbourhood()), so a violation here is an engine bug -- raised,
+        never returned."""
+        ordered = list(self.placed.values())
+        for constraint in self.constraints:
+            violations = constraint.explain_violations(ordered)
+            if violations:
+                raise RuntimeError(
+                    f"Soft constraint optimization produced a timetable the hard constraints reject "
+                    f"({violations[0].type}) -- engine bug, no timetable returned."
+                )
+
 
 def optimize_preferred_periods(
     assignments: list[LessonAssignment],
@@ -604,6 +842,8 @@ def optimize_preferred_periods(
     max_checks: int = DEFAULT_MAX_CHECKS,
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
     teacher_day_rules: TeacherDayRules | None = None,
+    seed: int = 0,
+    annealing_moves: int | None = None,
 ) -> PreferredPeriodsResult:
     """`assignments`: a complete, legal timetable of `pending_lessons` (the
     lessons as handed to the search; a set time_slot_id there = fixed).
@@ -611,7 +851,9 @@ def optimize_preferred_periods(
     docstring), in the same order; unchanged when there is nothing to
     prefer. preferred_subject_ids: S1 (國語文、數學); avoided_subject_ids:
     S2 (體育); activity_subject_ids: S3 (活動性課程); teacher_day_rules:
-    S4-S6 (None: off)."""
+    S4-S6 (None: off). seed: the annealing's random steps; annealing_moves:
+    how many (None: ANNEALING_MOVES_PER_UNIT per movable unit, 0: hill
+    climbing only)."""
     preferences = SoftPreferences(preferred_subject_ids, avoided_subject_ids, activity_subject_ids)
     preferred_slots = preferred_time_slot_ids(resources)
     last_slots = last_time_slot_ids_by_class(
@@ -624,7 +866,9 @@ def optimize_preferred_periods(
             return TeacherDayPenalty()
         return teacher_day_penalties(placed, teacher_day_rules, resources)
 
-    def result_for(improved: list[LessonAssignment], steps: int, checks: int) -> PreferredPeriodsResult:
+    def result_for(
+        improved: list[LessonAssignment], steps: int, checks: int, optimizer: "_Optimizer | None" = None
+    ) -> PreferredPeriodsResult:
         days_after = teacher_days(improved)
         return PreferredPeriodsResult(
             assignments=improved,
@@ -652,14 +896,18 @@ def optimize_preferred_periods(
                 sum(len(slots) for slots in last_slots.values()) if activity_subject_ids else 0
             ),
             teacher_days=days_after,
+            annealing_moves=optimizer.annealing_moves if optimizer else 0,
+            annealing_improvements=optimizer.annealing_improvements if optimizer else 0,
         )
 
     subject_ids = {assignment.subject_id for assignment in assignments}
     if not preferences.all_subject_ids() & subject_ids and teacher_day_rules is None:
         return result_for(list(assignments), 0, 0)
     optimizer = _Optimizer(
-        assignments, pending_lessons, resources, scorer, max_checks, timeout_seconds, teacher_day_rules
+        assignments, pending_lessons, resources, scorer, max_checks, timeout_seconds, teacher_day_rules, seed
     )
-    steps = optimizer.run()
+    if annealing_moves is None:
+        annealing_moves = ANNEALING_MOVES_PER_UNIT * len(optimizer.movable_units)
+    steps = optimizer.run(annealing_moves)
     improved = [optimizer.placed[assignment.lesson_id] for assignment in assignments]
-    return result_for(improved, steps, optimizer.checks_used)
+    return result_for(improved, steps, optimizer.checks_used, optimizer)
