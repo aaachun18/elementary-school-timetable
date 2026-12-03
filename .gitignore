@@ -15,9 +15,6 @@ dist/
 
 scripts/.seed_manifest.json
 
-# 北湖國小真實排課資料（本機用，不公開）
-scripts/seed_beihu.py
-
 .vscode/
 .idea/
 

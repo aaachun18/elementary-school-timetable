@@ -1,8 +1,7 @@
 """Seed 大型國小 from docs/國教署人力資源網配課表.xls (115 學年度第 1 學期).
 
-Creates, in the dev database (DATABASE_URL), the school 大型國小 the same
-way scripts/seed_beihu.py builds 北湖國小 (calling app.services.*, so the
-same validation as the API):
+Creates, in the dev database (DATABASE_URL), the school 大型國小 (calling
+app.services.*, so the same validation as the API):
 
 - the school (grades, time slots), a 教學組長 and every teacher of the
   配課表, each with an account (fake example.com emails, password

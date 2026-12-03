@@ -119,7 +119,7 @@ def test_create_elementary_school_builds_grades_and_time_slots(
     admin_client: TestClient, db_session: Session
 ) -> None:
     school_id = admin_client.post(
-        "/api/v1/schools/", json={"name": "北湖國小", "school_type": "ELEMENTARY"}
+        "/api/v1/schools/", json={"name": "測試國小", "school_type": "ELEMENTARY"}
     ).json()["id"]
 
     grades, slots = _structure(db_session, school_id)
